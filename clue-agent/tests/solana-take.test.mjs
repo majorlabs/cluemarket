@@ -74,3 +74,11 @@ test('outcome: called it or not, with the return at the sealed price', () => {
   assert.equal(outcome(r, 'no').returnPct, -100);
   assert.equal(outcome(r, 'draw'), null);
 });
+
+test('an order reply is read, and an error reply says why', async () => {
+  const { orderFromResponse } = await import('../solana-take.mjs');
+  const o = orderFromResponse({ transaction: 'AQAB', txMeta: { blockhash: 'h', lastValidBlockHeight: 9 }, order: { orderPubkey: 'o', positionPubkey: 'p', requiredSigners: [OWNER] } });
+  assert.deepEqual(o, { transaction: 'AQAB', orderPubkey: 'o', positionPubkey: 'p', signers: [OWNER], blockhash: 'h', lastValidBlockHeight: 9 });
+  assert.throws(() => orderFromResponse({ message: 'Market is closed' }), /Market is closed/);
+  assert.throws(() => orderFromResponse(null), /did not return/);
+});

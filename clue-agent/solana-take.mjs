@@ -89,3 +89,10 @@ export function outcome(rec, winningSide) {
   const stake = 100, px = rec.priceCents / 100;
   return { right, calledIt: right, returnPct: right ? Math.round((1 / px - 1) * 100) : -100, stake };
 }
+
+/** Reads Jupiter's POST /orders reply: the unsigned transaction and the accounts it opens. */
+export function orderFromResponse(r) {
+  if (!r || typeof r.transaction !== 'string' || !r.transaction) throw new Error((r && (r.message || r.error)) || 'Jupiter did not return an order.');
+  const o = r.order || {};
+  return { transaction: r.transaction, orderPubkey: o.orderPubkey || null, positionPubkey: o.positionPubkey || null, signers: o.requiredSigners || [], blockhash: r.txMeta && r.txMeta.blockhash, lastValidBlockHeight: r.txMeta && r.txMeta.lastValidBlockHeight };
+}
