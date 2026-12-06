@@ -18,10 +18,12 @@ Run the tests from this folder: one of them starts `server.mjs` by relative path
 
 | Path | What it is |
 | --- | --- |
-| `server.mjs` | HTTP server: markets and order proxy, research, takes, Journal, sharing, sign-in routes |
+| `server.mjs` | HTTP server: markets and order proxy, research, takes, rooms, Journal, sharing, sign-in routes |
 | `world.mjs` | World prediction markets: markets, categories, positions, unsigned orders, the country check |
 | `solana-client.js` | Source of `public/solana.js`: wallet, seal, buy and sell in the browser |
 | `solana-take.mjs`, `takes.mjs` | The take and its hash; saved takes, replies, follow, leaderboard |
+| `rooms.mjs` | Rooms: duels, game nights and chats from one link; free calls, chat, real trades read off Solana, X posts by link |
+| `practice.mjs`, `send.mjs` | Practice accounts with pretend money; checks for sending tokens out of a wallet |
 | `auth.mjs`, `wallet-auth.mjs`, `privy-auth.mjs` | Accounts, wallet sign-in, email and Google sign-in through Privy, and the Solana wallet made for email users |
 | `journal.mjs`, `memory.mjs` | The Journal: reading the market a forecast is about, comparing, and scoring when it resolves |
 | `aispend.mjs`, `budget.mjs` | Free research limits and the daily spending cap; overall hourly budgets |

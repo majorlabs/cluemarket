@@ -897,19 +897,34 @@ function cardView(code) {
 // a command (["code", text]) or a link row (["links", [label, href], ...]). Plain text only: nothing here becomes HTML.
 const DOCS = [
   ["start", "Getting started", [
-    "Clue is a prediction market on Solana. Buy Yes or No on what happens next, research any question with sources, and follow forecasters who can prove they were right. Markets and trades run on World. Takes are sealed on Solana from your own wallet.",
-    ["ol", "Open oncluemarket.xyz on your phone or computer.", "Tap Sign in and choose email, Google, Phantom or Solflare.", "With email or Google, Clue makes a Solana wallet for you. There is nothing to install and no seed phrase to write down.", "Pick a market on the home page, or search for a topic."],
+    "Clue is where you call what happens next, on markets that end in minutes or hours, and play it with friends. Pick a side before the clock runs out. Markets and trades run on World on Solana. Calls and takes are sealed on Solana from your own wallet, so the record cannot be edited later.",
+    ["ol", "Open oncluemarket.xyz on your phone or computer.", "Tap Sign in and choose email, Google, Phantom or Solflare.", "With email or Google, Clue makes a Solana wallet for you. There is nothing to install and no seed phrase to write down.", "The home page lists markets that end soon. Tap Up or Down on one. No wallet yet? Try Practice mode, or join a friend's room with just a name."],
     "Prices are shown as chances. A Yes at 39¢ means traders put it at about 39%. If it comes true, each share pays $1.",
   ]],
+  ["calls", "Calls", [
+    "The home page lists markets that end within a day or so: 5, 15 and 60-minute crypto, today's weather and sports. Each has a live countdown and two buttons, Up and Down (or Yes and No).",
+    ["ol", "Tap a side. You sign in if you have not yet.", "Your wallet approves one small transaction that seals your call on Solana. It needs a little SOL for the network fee, about 0.01 SOL is plenty for many calls.", "When the market ends your call is scored, and it counts toward your streak and today's leaderboard.", "Buttons lock 45 seconds before the end, because a call has to be sealed before the result."],
+    "Your record, with your streak and hit rate, shows at the top once you are signed in.",
+  ]],
+  ["rooms", "Rooms: duels, game nights and chats", [
+    "A room is a link you send to friends. Anyone who opens it joins with a name. No wallet, no money and any country: free calls work for everyone.",
+    ["ul", "Duel: tap Challenge a friend on this under any market, pick your side and send the link. Your friend picks theirs. When the market ends, one of you was right.", "Game night: tap Game night, pick a match, and every market of it goes in one room with a scoreboard.", "Open room: a chat around any topic. Add markets later, or paste the link of an X post and it shows in the room."],
+    "A call in a room cannot be changed once made, and it closes 30 seconds before the market ends.",
+    "Real money in a room: tap Put real money on it under a market. The first time you link your wallet to the room by signing a short message that moves no money. Then buy a side. The trade goes through World from your own wallet, and the room counts it only after reading the transaction from Solana and checking the wallet, the side, the market and the time. Where World does not allow trading, rooms stay free.",
+    "Clue never holds the money. Each person trades from their own wallet, winnings are paid to that same wallet, and Send moves them wherever you choose.",
+  ]],
+  ["practice", "Practice mode", [
+    "Practice gives you a pretend $1,000 at real market prices. It needs no wallet and no sign-in and works in any country. Buy, sell and watch markets settle. It is saved in this browser only, so clearing the browser's data resets it.",
+  ]],
   ["markets", "Markets", [
-    "The home page lists open markets by category: crypto, politics, the economy, finance, sports, culture and weather. Each card shows the live price of Yes and No. Open one for the full page.",
+    "The Markets page lists open markets by category: crypto, politics, the economy, finance, sports, culture and weather. Each card shows the live price of Yes and No. Open one for the full page.",
     ["ul", "The chance, and how the market resolves", "Buy Yes or Buy No, paying with USDC or SOL", "Your position, with Sell and Share", "Takes other people sealed on this market", "Make a take, and Research it"],
   ]],
   ["takes", "Takes", [
     "A take is a short opinion on one market with how sure you are. When you seal it, its fingerprint is written to Solana from your own wallet before the result. Nobody, including Clue, can change it afterwards.",
     ["ol", "Open a market and tap Make a take. Research it first if you like: the sources you keep are sealed with your take.", "Write what you think, set how sure you are, and choose Yes or No.", "Tap Seal my take. Your wallet asks you to approve one small transaction.", "Share the take page. It shows the seal, the price when you sealed it and how it turned out."],
     "Clue only saves a take after it has read the transaction from Solana and checked that it carries exactly that take, signed by you. Replies are signed in the replier's wallet, so every name is a wallet that proved it.",
-    "The leaderboard ranks wallets by how often their sealed takes came true once the markets resolved. Follow a forecaster to see their takes in your Takes page, and back all their open takes with one approval.",
+    "The leaderboard ranks wallets by how often their sealed takes and calls came true once the markets ended, with Today and All time and a streak for right calls in a row. Follow a forecaster to see their takes in your Takes page, and back all their open takes with one approval.",
   ]],
   ["trading", "Buying and selling", [
     ["ol", "Open a market, choose Yes or No and enter how much to spend.", "Choose how you pay: USDC or SOL. Clue shows the shares you get and what they pay if you are right.", "Tap Buy. Your wallet shows the order and you approve it. The order goes to World on Solana.", "To sell before the market ends, open the position in Portfolio or on the market page, choose how many shares and tap Sell. You receive USDC."],
@@ -956,7 +971,7 @@ const DOCS = [
     "Clue is an interface to World's prediction markets on Solana. It is for people 18 or older. Trading follows World's terms and is not available in the United States or in the places on World's restricted list. You are responsible for following the laws where you live.",
     "You can lose everything you put into a market. Nothing on Clue is financial advice. Prices and research can be wrong. Transfers on Solana cannot be undone.",
     "Clue never holds your money or your keys. Your wallet signs every order and every send. If you used the wallet Clue made for you, you can export its key in your Portfolio.",
-    "What Clue stores: your sign-in, your saved research and Journal, and the takes you publish. A published take, its wallet address and its Solana seal are public. We do not sell your data. Trades themselves happen on Solana and are public there.",
+    "What Clue stores: your sign-in, your saved research and Journal, the takes you publish, and for rooms the name you chose, your free calls and your chat messages (anyone with the room link can see them). A trade counted in a room links to its public Solana transaction. A published take, its wallet address and its Solana seal are public. We do not sell your data. Trades themselves happen on Solana and are public there.",
     "Questions about any of this: see Get help.",
   ]],
   ["help", "Get help", [
