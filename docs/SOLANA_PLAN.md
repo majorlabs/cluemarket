@@ -1,6 +1,6 @@
 # Clue on Solana: the plan
 
-This file is the single source of truth for the Solana hackathon work. Both of us edit it. If something here is not marked **Verified**, treat it as not proven. Last updated: Sun Dec 6, 2026.
+This file is the single source of truth for the Solana hackathon work. Both of us edit it. If something here is not marked **Verified**, treat it as not proven. Last updated: Sun Dec 6, 2026 (after the API came back).
 
 **Deadline:** Tue Dec 8, 2026, 4:00pm ET. Judges: World, Phoenix, Solflare. Judging question: could this be a real product that people will actually use.
 Nothing is submitted until the owner confirms the exact payload.
@@ -57,21 +57,22 @@ Orders are signed on the person's own device. Nothing is sent from the server.
 | Thread, leaderboard, baskets | Not started |
 | World ID | Not started. Needs the owner's key through a safe route |
 | Add funds sheet (swap, receive, Intents to Solana) | Not started |
-| Live API | **Down.** The Railway app no longer exists (`Application not found`) |
+| Live API | **Back.** Served by Vercel on `www.oncluemarket.xyz`. Discover, events, funding options, OAuth and the Polymarket builder config answer. Research, sign-in and the portfolio are **not yet tested** (they need a signed-in session) |
 | Server on Vercel (`clue-agent/api/index.mjs`) | Built. Ran on `clue-solana`, failed only for lack of a database and env vars |
-| Main site pointed at the Vercel server | **Blocked** on the items below |
+| Main site pointed at the Vercel server | **Done** (PR 98 merged, Neon connected, env vars set) |
 
-## Blocked on the owner
+## Open items
 
-1. Merge the PR that carries the Vercel server move to main.
-2. Create a Neon database and add `DATABASE_URL` in the Vercel project settings.
-3. Add the env vars in the Vercel project settings (the dashboard, not chat). The Vercel project `clue-research-preview` currently has none, and the old Railway project is no longer listed, so the old values may need to be re-created. Needed to run at all: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CLUE_SEAL_SECRET`, `NEAR_AI_API_KEY`, `PRIVY_APP_ID`, `PRIVY_APP_SECRET`, `CLUE_PUBLIC_ORIGINS`, `CLUE_HOSTED`. For funding and Polymarket: `ONECLICK_JWT`, `POLYMARKET_BUILDER_*`.
-4. Add the site origin to Privy's allowed origins.
-5. A Jupiter API key (secure form) and a small funded Solflare wallet for the first real order.
+1. Sign in on the live site and run one research question. Report what happens. Not tested yet.
+2. Add the site origin to Privy's allowed origins if sign-in is refused.
+3. `ONECLICK_JWT` was never on the old Railway list. Intents funding worked without it before. Left unset.
+4. Rotate the Privy secret, NEAR AI key and Rhea key. Their values were shared in chat.
+5. A Jupiter API key (secure form) and a small funded Solflare wallet for the first real Solana order.
+6. World ID key, by a safe route, when we get to that step.
 
 ## Order of work
 
-1. Server back up on the main site (blocked above).
+1. Server back up on the main site. Done.
 2. Take composer, seal and back/fade on screen.
 3. Take page and share link.
 4. Add funds sheet.
