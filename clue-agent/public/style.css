@@ -1094,3 +1094,20 @@ a.who:hover{border-color:var(--brand)}
 .copy-card .addr{display:block;word-break:break-all;font:13px var(--mono);margin:6px 0}
 .pf-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .mk-takes-col{display:grid;gap:12px}.mk-takes-col h2{margin:0;font-size:17px}
+
+/* market chart and live prices */
+.mk-chart{margin:14px 0}
+.mk-chart-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.mk-chart-top h2{margin:0;font-size:16px}
+.mk-chart .chart{position:relative}
+.mk-chart .chart svg{width:100%;height:auto;display:block}
+.book-table{width:100%;border-collapse:collapse;font-size:14px}
+.book-table th,.book-table td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line)}
+.book-table th:first-child{text-align:left;font-weight:700}
+.book-table thead th{font-size:12px;font-weight:600;color:var(--muted)}
+.book-table tr.yes th{color:var(--yes)}
+.book-table tr.no th{color:var(--no)}
+.pos-actions .btn.small{margin-left:4px}
+.mk-chart,.mk-book{padding:16px 18px}
+.mk-book h2{margin:0 0 8px;font-size:16px}
+.mk-book{margin-top:14px}
