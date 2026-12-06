@@ -1,6 +1,6 @@
 # Clue on Solana: the plan
 
-This file is the single source of truth for the Solana hackathon work. Both of us edit it. If something here is not marked **Verified**, treat it as not proven. Last updated: Sun Dec 6, 2026 (after the API came back).
+This file is the single source of truth for the Solana hackathon work. Both of us edit it. If something here is not marked **Verified**, treat it as not proven. Last updated: Sun Dec 6, 2026.
 
 **Deadline:** Tue Dec 8, 2026, 4:00pm ET. Judges: World, Phoenix, Solflare. Judging question: could this be a real product that people will actually use.
 Nothing is submitted until the owner confirms the exact payload.
@@ -23,8 +23,45 @@ Orders are signed on the person's own device. Nothing is sent from the server.
 - Already holds USDC: show balance, trade.
 - Holds SOL or another token: swap to USDC with Jupiter, signed in the wallet.
 - Card: link to Jupiter Deposit or Solflare buy, address filled in.
-- Another chain: NEAR Intents delivers USDC to the Solana address.
+- Another chain: NEAR Intents delivers USDC to the Solana address. **To verify:** today Intents funds pUSD on Polygon, and Solana is only supported as a source and a refund address in `intents.mjs`. Whether Intents can deliver USDC to Solana has to be checked against the 1Click API before we promise it.
 - Exchange: show address and QR to withdraw USDC.
+
+## APIs and keys: what each is for
+
+"Set" means the variable exists on the Vercel project `clue-research-preview` (production). Keys live only there, never in the repo.
+
+| Service | What we use it for | Where in Clue | Variable | State |
+| --- | --- | --- | --- | --- |
+| **NEAR AI Cloud** | Runs the research privately and returns the sourced answer | Ask Clue, the evidence behind each take | `NEAR_AI_API_KEY`, `NEAR_AI_MODEL` | Set |
+| **Privy** | Sign-in by email, Google or wallet, and the app's accounts | Sign in, Journal, research limits | `PRIVY_APP_ID`, `PRIVY_APP_SECRET` | Set. The site origin must be in Privy's allowed origins |
+| **Neon Postgres** | The database: accounts, saved research, research jobs, and later takes, threads and the leaderboard | Everything that is saved | `DATABASE_URL` | Connected |
+| **Better Auth** | Session security | Sign-in | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Set |
+| **Seal secret** | Encrypts wallet material the server stores for agent wallets | AI agent connection | `CLUE_SEAL_SECRET` | Set (new value; the old database is gone, so nothing was sealed with the old one) |
+| **Jupiter Prediction API** | Solana market prices and the unsigned order the person signs | Take composer, Back and Fade | none today, optional `x-api-key` | Works without a key at 0.5 requests a second. A key is needed for real traffic. A key in browser code is visible, so the plan is to keep reads keyless and put a key behind a small server route only if we hit the limit |
+| **Solana RPC** | Latest blockhash, sending the signed transaction, confirming it | Seal and Back | none (public RPC, set in `solana-client.js`) | Works. A paid RPC (for example Helius) is the upgrade if the public one gets rate limited |
+| **Solflare** | The wallet that signs the seal and the orders | Connect, Seal, Back | none | Browser wallet, no key |
+| **World ID** | Proves one real human per ranked account, so the leaderboard cannot be won with many wallets | Verified badge, leaderboard | `WORLD_APP_ID`, `WORLD_RP_ID`, `WORLD_RP_SIGNING_KEY` | **Not set. See below** |
+| **Phoenix** | Perps. Stretch only | Not planned | not needed yet | Spare time only |
+| **NEAR Intents (1Click)** | Funding from other chains | Add funds | `ONECLICK_JWT` (optional, the code only sends it if present) | Not set. It was not on the old Railway list and funding worked before |
+| **Rhea** | Price quotes for the Polymarket funding path (USDC on Ethereum, Base, Optimism into pUSD on Polygon) | Polymarket Add money quote | `RHEA_API_KEY` | Set. Not used by the Solana path |
+| **Polymarket builder keys** | Order attribution and relay for the Polymarket path | Polymarket trading | `POLYMARKET_BUILDER_API_KEY`, `_SECRET`, `_PASSPHRASE`, `_CODE` | Set. Not used by the Solana path |
+| **Live orders switch** | Allows real Polymarket orders for listed wallets only | Polymarket trading | `CLUE_ORDERS_LIVE_ADDRESSES` | Set |
+
+### World ID: what is needed and where it goes
+
+Read from World's own docs (docs.world.org, IDKit integration guide). Three values come from the World Developer Portal when the app is created:
+
+- `app_id` (public). Goes in the browser, in the IDKit request.
+- `rp_id` (public). Goes in the browser request and in the server's verify call.
+- `signing_key` (secret). Server only. It signs each proof request so nobody can impersonate Clue.
+
+How it fits in Clue, three small pieces:
+
+1. A server route `/api/world/rp-signature` that signs a request with the signing key.
+2. A "Verify you are human" button in the browser using World's IDKit.
+3. A server route `/api/world/verify` that forwards the proof to `https://developer.world.org/api/v4/verify/{rp_id}`, checks the environment is production, and stores the **nullifier** in Neon so one person counts once. Verified people get the badge and appear on the leaderboard.
+
+The verify call needs no API key. If the "World API key" you hold is something else, tell me what its Developer Portal label says, because the integration guide asks for `app_id`, `rp_id` and the signing key, not an API key. The Developer Portal also has a simulator and a staging mode for testing before production.
 
 ## Kept, cut, deferred
 
@@ -49,32 +86,31 @@ Orders are signed on the person's own device. Nothing is sent from the server.
 | Item | State |
 | --- | --- |
 | Take record, hash, seal text, Jupiter helpers (`clue-agent/solana-take.mjs`) | **Verified** by unit tests |
-| Wallet client: Solflare connect, seal memo, Jupiter order (`clue-agent/solana-client.js`) | Built and bundled, **not tested against a real wallet** |
+| Wallet client: Solflare connect, seal memo, Jupiter order (`clue-agent/solana-client.js`) | Built. Tested in a browser with Jupiter and the wallet mocked. **Not tested with a real wallet** |
+| Take composer (`#/take`, "Make a take" on each market) | Built and browser-tested with mocks. PR 99 |
+| Real seal on mainnet | **Not done.** Needs a Solflare wallet with a little SOL |
 | Real $5 Jupiter order | **Not done.** Needs a funded Solflare wallet and the owner's approval |
-| Seal memo on mainnet | **Not done** |
-| Take composer on the front end | Not started |
-| Take page and share link | Not started |
+| Take page and share link | Not started. Needs server storage |
 | Thread, leaderboard, baskets | Not started |
-| World ID | Not started. Needs the owner's key through a safe route |
-| Add funds sheet (swap, receive, Intents to Solana) | Not started |
+| World ID | Not started. Needs `app_id`, `rp_id` and the signing key |
+| Add funds sheet (swap, receive address, Intents to Solana) | Not started |
 | Live API | **Back.** Served by Vercel on `www.oncluemarket.xyz`. Discover, events, funding options, OAuth and the Polymarket builder config answer. Research, sign-in and the portfolio are **not yet tested** (they need a signed-in session) |
-| Server on Vercel (`clue-agent/api/index.mjs`) | Built. Ran on `clue-solana`, failed only for lack of a database and env vars |
 | Main site pointed at the Vercel server | **Done** (PR 98 merged, Neon connected, env vars set) |
 
 ## Open items
 
 1. Sign in on the live site and run one research question. Report what happens. Not tested yet.
 2. Add the site origin to Privy's allowed origins if sign-in is refused.
-3. `ONECLICK_JWT` was never on the old Railway list. Intents funding worked without it before. Left unset.
-4. Rotate the Privy secret, NEAR AI key and Rhea key. Their values were shared in chat.
-5. A Jupiter API key (secure form) and a small funded Solflare wallet for the first real Solana order.
-6. World ID key, by a safe route, when we get to that step.
+3. World: create the app in the Developer Portal (or tell me what you already have) and add `WORLD_APP_ID`, `WORLD_RP_ID`, `WORLD_RP_SIGNING_KEY` to Vercel.
+4. A small funded Solflare wallet for the first real seal and the first $5 order.
+5. Decide on a Jupiter API key only if the keyless limit gets in the way.
+6. Check that NEAR Intents can deliver USDC to a Solana address before we promise it.
 
 ## Order of work
 
 1. Server back up on the main site. Done.
-2. Take composer, seal and back/fade on screen.
-3. Take page and share link.
+2. Take composer, seal and back on screen. Built, PR 99.
+3. Take page and share link (needs the takes table in Neon).
 4. Add funds sheet.
 5. Thread, leaderboard, baskets.
 6. World ID.
@@ -90,5 +126,5 @@ Built during the hackathon: sealed takes on Solana, backing and fading through J
 - Commit as Datweb3guy. No AI attribution lines.
 - No disclaimers in the product or the posts.
 - Orders go from the user's own device.
-- Secrets never go in the repo or the chat.
+- Keys never go in the repo. They live in the Vercel project settings.
 - Nothing is posted publicly or spent without a yes.
