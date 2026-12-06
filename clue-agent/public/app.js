@@ -369,15 +369,15 @@ async function route() {
   window.scrollTo(0, 0);
   app.focus({ preventScroll: true });
   const stale = () => token !== navToken;
-  if (parts[0] === "event" && parts[1]) { setNav("event"); return eventView(parts[1], qs.get("m"), stale); }
+  // Pages of the earlier version of Clue are retired. Old links go to the matching page of the product.
+  if ((parts[0] === "event" && parts[1]) || parts[0] === "board") { location.replace("#/markets"); return; }
+  if (parts[0] === "portfolio" && parts[1] === "polymarket") { location.replace("#/portfolio"); return; }
+  if (parts[0] === "approve" || parts[0] === "budget") { location.replace("#/agents"); return; }
   if (parts[0] === "ask") { setNav("ask"); return askView(qs, stale); }
   if (parts[0] === "saved") { setNav("saved"); return savedView(parts[1], stale); }
   if (parts[0] === "agents") { setNav("agents"); return agentsView(); }
   if (parts[0] === "connect") { setNav(""); return connectView(parts[1] || ""); }
-  if (parts[0] === "approve") { setNav("agents"); return approveView(parts[1] || ""); }
-  if (parts[0] === "budget") { setNav("agents"); return budgetView(parts[1] || ""); }
   if (parts[0] === "docs") { setNav(""); return docsView(parts[1]); }
-  if (parts[0] === "portfolio" && parts[1] === "polymarket") { setNav("portfolio"); const r = await portfolioView(stale); if (!stale()) app.prepend(venueSwitch("portfolio", "polygon")); return r; }
   if (parts[0] === "portfolio") { setNav("portfolio"); return worldPortfolioView(stale); }
   if (parts[0] === "m" && parts[1]) { setNav("markets"); return marketPageView(decodeURIComponent(parts[1]), stale, qs); }
   if (parts[0] === "markets") { setNav("markets"); return marketsView(qs, stale); }
@@ -387,11 +387,6 @@ async function route() {
   if (parts[0] === "t" && parts[1]) { setNav("takes"); return takePageView(parts[1], stale); }
   if (parts[0] === "leaders") { setNav("leaders"); return leadersView(stale); }
   if (parts[0] === "f" && parts[1]) { setNav("leaders"); return forecasterView(parts[1], stale); }
-  if (parts[0] === "board" || qs.get("q") || qs.get("tag") || qs.get("sort")) {
-    setNav("board");
-    buildCategories(qs.get("q") ? null : qs.get("tag") || "");
-    return boardView(qs.get("tag") || "", qs.get("q") || "", stale, qs.get("sort") || "trending");
-  }
   setNav("markets");
   return marketsView(qs, stale);
 }
@@ -683,7 +678,7 @@ async function worldPortfolioView(stale) {
   if (stale()) return;
   if (!addr) { app.replaceChildren(el("div", { class: "card empty" }, el("h2", { text: "Your portfolio" }), el("p", { class: "muted", text: "Sign in with email, Google, Phantom or Solflare to see your Solana positions." }), el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: () => S.connect().then(route).catch(() => {}) }))); return; }
   const box = el("div", { class: "pf-world" });
-  const wallet = el("div", { class: "card copy-card" }, el("small", { class: "muted", text: "Your Solana wallet. Send SOL or USDC here to trade." }), el("code", { class: "addr", text: addr }), el("button", { class: "btn small", type: "button", text: "Copy", onclick: async (ev) => { try { await navigator.clipboard.writeText(addr); ev.currentTarget.textContent = "Copied"; } catch { /* clipboard blocked */ } } }));
+  const wallet = el("div", { class: "card copy-card" }, el("small", { class: "muted", text: "Your Solana wallet. Send SOL or USDC here to trade. Need USDC? Buy it with a card in Solflare. Paying by card in Clue is coming soon." }), el("code", { class: "addr", text: addr }), el("button", { class: "btn small", type: "button", text: "Copy", onclick: async (ev) => { try { await navigator.clipboard.writeText(addr); ev.currentTarget.textContent = "Copied"; } catch { /* clipboard blocked */ } } }));
   app.replaceChildren(el("h1", { text: "Portfolio" }), wallet, box);
   let positions = [];
   try { positions = await S.positions(addr); } catch (e) { if (!stale()) box.replaceChildren(errBox("Couldn’t load your positions", e.message, route)); return; }
@@ -880,7 +875,7 @@ const DOCS = [
   ]],
   ["money", "Funding your wallet", [
     "You trade with money in your own Solana wallet. Open Portfolio to see your wallet address and balances.",
-    ["ul", "Pay with SOL or USDC. Send either to your wallet address from an exchange or another wallet.", "You need a little SOL for network fees. A seal costs a fraction of a cent.", "Winnings and sales come back to your wallet as USDC."],
+    ["ul", "Pay with SOL or USDC. Send either to your wallet address from an exchange or another wallet.", "You need a little SOL for network fees. A seal costs a fraction of a cent.", "Winnings and sales come back to your wallet as USDC.", "No crypto yet? Buy USDC with a card in Solflare and it lands in your wallet. Paying by card inside Clue is coming soon."],
     "Clue never holds your money. Your wallet is yours. With Phantom or Solflare it is the wallet you already have.",
   ]],
   ["portfolio", "Portfolio and share cards", [
