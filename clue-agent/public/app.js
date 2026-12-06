@@ -306,10 +306,9 @@ async function openAssistants(fresh) {
   const list = el("div", { class: "mcp-keys" }, el("p", { class: "muted", text: "Loading…" }));
   const make = el("button", { class: "btn primary", type: "button", text: "Make a key" });
   const label = el("input", { type: "text", maxlength: "60", placeholder: "Name it, e.g. Claude", "aria-label": "Key name" });
-  const trade = el("input", { type: "checkbox", "aria-label": "Can trade" });
   make.onclick = async () => {
     make.disabled = true;
-    try { const k = await post("/api/agent-keys", { label: label.value.trim() || "My AI agent", canTrade: trade.checked }); openAssistants(k); }
+    try { const k = await post("/api/agent-keys", { label: label.value.trim() || "My AI agent", canTrade: false }); openAssistants(k); }
     catch (e) { make.disabled = false; list.prepend(el("p", { class: "err", text: e.message })); }
   };
   const key = fresh?.token || "YOUR_KEY";
@@ -331,7 +330,6 @@ async function openAssistants(fresh) {
     ),
     el("h3", { text: "Connected AIs and keys" }), list,
     el("div", { class: "mcp-make" }, label, make),
-    el("label", { class: "mcp-trade" }, trade, el("span", { text: "Can trade: lets this key ask for trades through Agent wallet, within your limits. Leave it off for research only." })),
     el("div", { class: "actions", "data-dialog-only": "1" }, el("button", { class: "btn ghost", type: "button", text: "Back", onclick: openAccountMenu }), el("button", { class: "btn ghost", type: "button", text: "Close", onclick: () => dialog.close() }))]);
   try {
     const { keys } = await api("/api/agent-keys");
@@ -341,52 +339,6 @@ async function openAssistants(fresh) {
       : [el("p", { class: "muted", text: "Nothing connected yet." })]),
       keys.length ? el("button", { class: "btn small", type: "button", style: "color:var(--no)", text: "Disconnect all AIs", onclick: async (ev) => { if (!confirm("Disconnect every AI app and key from your account?")) return; ev.currentTarget.disabled = true; try { await api("/api/agent-keys", { method: "DELETE" }); } catch { /* try again */ } openAssistants(); } }) : null);
   } catch (e) { list.replaceChildren(el("p", { class: "err", text: e.message })); }
-}
-// Agent wallet: the person connects their own OutLayer agent wallet and sets their own limits. Their AI agent trades
-// through the Clue plugin from their own computer; Clue checks each order against these limits before the wallet signs it.
-async function openAgentWallet() {
-  const msg = el("p", { class: "err", role: "alert" });
-  const body = el("div", {}, el("p", { class: "loading", role: "status", text: "Loading…" }));
-  agentShow("wallet", [el("h2", { text: "Agent wallet" }),
-    el("p", { class: "muted", text: "Let your AI agent buy and sell on Polymarket with your own OutLayer agent wallet, within limits you set. Orders go from your own computer through the Clue plugin, and Clue checks every order against your limits before your wallet signs it." }),
-    body, msg, el("div", { class: "actions", "data-dialog-only": "1" }, el("button", { class: "btn ghost", type: "button", text: "Back", onclick: openAccountMenu }), el("button", { class: "btn ghost", type: "button", text: "Close", onclick: () => dialog.close() }))]);
-  const send = async (method, data) => { msg.textContent = ""; try { await api("/api/agent-wallet", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data || {}) }); openAgentWallet(); } catch (e) { msg.textContent = e.message; body.querySelectorAll("button").forEach((b) => { b.disabled = false; }); } };
-  const limitInputs = (w) => {
-    const per = el("input", { type: "number", min: "1", step: "1", inputmode: "decimal", value: w ? String(w.maxOrder) : "", placeholder: "e.g. 25", "aria-label": "Limit per order in dollars" });
-    const day = el("input", { type: "number", min: "1", step: "1", inputmode: "decimal", value: w ? String(w.maxDay) : "", placeholder: "e.g. 100", "aria-label": "Limit per day in dollars" });
-    return { per, day, node: el("div", { class: "aw-limits" }, el("label", { class: "field" }, el("span", { text: "Most per order ($)" }), per), el("label", { class: "field" }, el("span", { text: "Most per day ($)" }), day)) };
-  };
-  let w, log = [];
-  try { ({ wallet: w, activity: log = [] } = await api("/api/agent-wallet")); } catch (e) { body.replaceChildren(el("p", { class: "err", text: e.message })); return; }
-  if (!w) {
-    const key = el("input", { type: "password", autocomplete: "off", placeholder: "wk_…", "aria-label": "OutLayer wallet key" });
-    const L = limitInputs(null);
-    body.replaceChildren(
-      el("ol", { class: "aw-steps" },
-        el("li", {}, "Create an agent wallet at ", el("a", { href: "https://app.outlayer.ai", target: "_blank", rel: "noopener", text: "app.outlayer.ai" }), " (Custody, Wallets). In its policy, allow evm_sign and save."),
-        el("li", { text: "Paste the wallet key (it starts with wk_) and choose your limits." }),
-        el("li", { text: "Make a key with Can trade ticked under Connect your AI, and install the Clue plugin." })),
-      el("label", { class: "field" }, el("span", { text: "OutLayer wallet key" }), key), L.node,
-      el("button", { class: "btn primary", type: "button", text: "Connect wallet", onclick: (ev) => { ev.currentTarget.disabled = true; send("POST", { key: key.value.trim(), maxOrder: Number(L.per.value), maxDay: Number(L.day.value) }); } }));
-    return;
-  }
-  const L = limitInputs(w);
-  body.replaceChildren(
-    el("div", { class: "acct-addr" }, el("span", { class: "label", text: "Agent wallet (OutLayer)" }), el("code", { text: w.address }), copyBtn(w.address)),
-    el("div", { class: `aw-state ${w.enabled ? "on" : ""}` }, el("b", { text: w.enabled ? "On: your AI agent can trade" : "Off: your AI agent cannot trade" }),
-      el("span", { class: "muted small", text: `Used today: $${w.spentToday} of $${w.maxDay}` })),
-    el("button", { class: `btn ${w.enabled ? "" : "primary"}`, type: "button", text: w.enabled ? "Switch off" : "Switch on", onclick: () => send("PATCH", { enabled: !w.enabled }) }),
-    L.node,
-    el("button", { class: "btn", type: "button", text: "Save limits", onclick: () => send("PATCH", { maxOrder: Number(L.per.value), maxDay: Number(L.day.value) }) }),
-    el("p", { class: "muted small", text: "To fund it, ask your AI agent where to send money, or use Add money in your Portfolio." }),
-    el("button", { class: "btn small", type: "button", style: "color:var(--no)", text: "Disconnect wallet", onclick: () => send("DELETE") }),
-    el("h3", { text: "What your AI agent asked for" }),
-    log.length ? el("div", { class: "aw-log" }, ...log.map((x) => el("div", { class: `aw-row ${x.status}` },
-      el("span", { class: "num", text: new Date(x.at).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) }),
-      el("span", { text: x.kind === "order" ? `${x.side === "SELL" ? "Sell" : "Buy"}${x.side === "BUY" ? ` $${Number(x.usd).toFixed(2)}` : ""}${x.price ? ` at ${Math.round(x.price * 100)}¢` : ""}` : x.kind === "signin" ? "Sign-in to Polymarket" : x.kind === "approval" ? "Trading permission" : `Request: ${x.kind}` }),
-      el("b", { text: x.status === "signed" ? "Signed" : x.status === "refused" ? "Refused" : x.status === "pending" ? "Signing" : "Failed" }),
-      x.reason ? el("small", { class: "muted", text: x.reason }) : null)))
-      : el("p", { class: "muted small", text: "Nothing yet. Every request your AI agent makes shows here, signed or refused." }));
 }
 async function signOut() {
   dialog.close();
@@ -746,7 +698,7 @@ async function worldPortfolioView(stale) {
 
 async function takeView(qs, stale) {
   const ticker = qs.get("m") || "";
-  const back = el("a", { class: "crumb", href: "#/takes", text: "← All markets" });
+  const back = el("a", { class: "crumb", href: ticker ? `#/m/${encodeURIComponent(ticker)}` : "#/", text: "← Back to the market" });
   app.replaceChildren(el("p", { class: "loading", role: "status", text: "Loading…" }));
   const S = window.clueSolana;
   let m;
@@ -908,57 +860,55 @@ function cardView(code) {
 // a command (["code", text]) or a link row (["links", [label, href], ...]). Plain text only: nothing here becomes HTML.
 const DOCS = [
   ["start", "Getting started", [
-    "Clue is a place to research any question about the future, make your own call on it, and trade it. Takes are sealed on Solana from your own wallet, and trades go to World's prediction markets.",
-    ["ol", "Open oncluemarket.xyz on your phone or computer.", "Tap Sign in and choose email, Google or a wallet.", "With email or Google, Clue makes a wallet for you. There is nothing to install and no seed phrase to write down.", "Pick a market from Markets, or search for a topic."],
-    "Prices on Clue are shown as chances. A Yes at 39¢ means traders put it at about 39%. If the call comes in, each share pays $1.",
+    "Clue is a prediction market on Solana. Buy Yes or No on what happens next, research any question with sources, and follow forecasters who can prove they were right. Markets and trades run on World. Takes are sealed on Solana from your own wallet.",
+    ["ol", "Open oncluemarket.xyz on your phone or computer.", "Tap Sign in and choose email, Google, Phantom or Solflare.", "With email or Google, Clue makes a Solana wallet for you. There is nothing to install and no seed phrase to write down.", "Pick a market on the home page, or search for a topic."],
+    "Prices are shown as chances. A Yes at 39¢ means traders put it at about 39%. If it comes true, each share pays $1.",
+  ]],
+  ["markets", "Markets", [
+    "The home page lists open markets by category: crypto, politics, the economy, finance, sports, culture and weather. Each card shows the live price of Yes and No. Open one for the full page.",
+    ["ul", "The chance, and how the market resolves", "Buy Yes or Buy No, paying with USDC or SOL", "Your position, with Sell and Share", "Takes other people sealed on this market", "Make a take, and Research it"],
+  ]],
+  ["takes", "Takes", [
+    "A take is a short opinion on one market with how sure you are. When you seal it, its fingerprint is written to Solana from your own wallet before the result. Nobody, including Clue, can change it afterwards.",
+    ["ol", "Open a market and tap Make a take. Research it first if you like: the sources you keep are sealed with your take.", "Write what you think, set how sure you are, and choose Yes or No.", "Tap Seal my take. Your wallet asks you to approve one small transaction.", "Share the take page. It shows the seal, the price when you sealed it and how it turned out."],
+    "Clue only saves a take after it has read the transaction from Solana and checked that it carries exactly that take, signed by you. Replies are signed in the replier's wallet, so every name is a wallet that proved it.",
+    "The leaderboard ranks wallets by how often their sealed takes came true once the markets resolved. Follow a forecaster to see their takes in your Takes page, and back all their open takes with one approval.",
+  ]],
+  ["trading", "Buying and selling", [
+    ["ol", "Open a market, choose Yes or No and enter how much to spend.", "Choose how you pay: USDC or SOL. Clue shows the shares you get and what they pay if you are right.", "Tap Buy. Your wallet shows the order and you approve it. The order goes to World on Solana.", "To sell before the market ends, open the position in Portfolio or on the market page, choose how many shares and tap Sell. You receive USDC."],
+    "Every order is signed in your own wallet. Clue builds nothing it keeps and signs nothing for you. Trading on World is not available in every country, and Clue follows World's list.",
+  ]],
+  ["money", "Funding your wallet", [
+    "You trade with money in your own Solana wallet. Open Portfolio to see your wallet address and balances.",
+    ["ul", "Pay with SOL or USDC. Send either to your wallet address from an exchange or another wallet.", "You need a little SOL for network fees. A seal costs a fraction of a cent.", "Winnings and sales come back to your wallet as USDC."],
+    "Clue never holds your money. Your wallet is yours. With Phantom or Solflare it is the wallet you already have.",
+  ]],
+  ["portfolio", "Portfolio and share cards", [
+    "Portfolio shows your positions on World with what each is worth now, your profit or loss, your wallet address and your balances. Tap Sell on a position to close it early.",
+    "Tap Share on a position to make a 16:9 card of your call. A take page has its own card, Share on X and Copy link. Each card comes with a post ready for X and a code that opens the same market.",
   ]],
   ["research", "Research", [
     "Ask any question, with or without a market. Clue searches the web for the latest news and numbers and gives you a short answer you can take in at a glance.",
     ["ul", "The short answer", "The evidence for and against, each with a link to its source", "What to watch next", "How sure the answer is"],
-    "Only links the search actually found are shown. Everyone gets 2 free researches a day, and they reset at midnight UTC. Open a market and tap Research, or go to Ask Clue.",
+    "Only links the search actually found are shown. Everyone gets 2 free researches a day, and they reset at midnight UTC. Open a market and tap Research it, or go to Ask Clue.",
   ]],
   ["journal", "Your calls and the Journal", [
     "After research, save your own chance for the question, why you think so, and what would change your mind. Your Journal keeps every call next to the market price when you made it and the price now.",
-    "When a market resolves, your call is scored against the market's price at the time, so you can see whether you are beating the crowd. You can add a note on what you learned. Everything in the Journal is private to you unless you choose to share it.",
-  ]],
-  ["trading", "Trading", [
-    ["ol", "Open a market and choose a side.", "Set up trading the first time. It is gasless: you approve once in your wallet and Clue does the rest.", "Enter how much to spend. Clue shows the shares you get, the worst price it will accept, and what you get back if the call comes in.", "Place the order. It fills completely at your price or not at all, so you never end up with half an order you did not expect."],
-    "Orders go from your own device straight to Polymarket. Orders still waiting on the market show in Portfolio, where you can cancel them.",
-  ]],
-  ["money", "Add money and withdraw", [
-    "To trade on World you pay with USDC from your own Solana wallet, and Clue never holds it. Need USDC? Send it to your wallet address from an exchange, or buy it with a card in Phantom or Solflare. On the older Polymarket path, open Portfolio and tap Add money to send USDC from Solana or Polygon.",
-    ["ol", "Choose what you are sending and how much. Clue shows what will arrive.", "Tap Get my deposit address and send to it from your wallet or exchange.", "The deposit stays at the top of Add money, with live status, until it lands. It stays there after a refresh too.", "If a deposit cannot finish, it goes back to your refund address. Clue shows when and where."],
-    "A deposit sent earlier can be added by pasting its address. To take money out, tap Withdraw in Portfolio and choose the chain and address. Withdrawals go through Polymarket's own bridge.",
-  ]],
-  ["portfolio", "Portfolio and share cards", [
-    "Portfolio shows your cash, every position with its profit or loss, your history, and orders still waiting. To close a call early, tap Sell on the position, choose how many shares, and confirm: they sell to the buyers on the market and the money goes to your cash. When a market ends in your favour, tap Claim to move the winnings into your cash.",
-    "Tap Share on any position to make a 16:9 card of your call: live, won or lost. It comes with a post ready for X and a code that opens the same market, so people who see it can make their own call. Save the card, copy the post, or post it on X.",
+    "When a market resolves, your call is scored against the market's price at the time, so you can see whether you are beating the crowd. Everything in the Journal is private to you unless you choose to share it.",
   ]],
   ["agents", "Agents: use Clue from your AI", [
-    "Clue works inside Claude, Codex, Cursor and other AI agents. You chat as you normally would, and your AI agent uses Clue for you.",
-    ["ul", "“How is my portfolio doing?”", "“Research the Fed's December decision and save my call at 70%.”", "“Make a PnL card for my biggest position.” (the card arrives as a picture in the chat)", "“What changed since my calls?” and “How good are my calls?”", "“Buy $5 of Yes on this market.” (it prepares the trade; you approve it in Clue)"],
-    ["ol", "In Claude or ChatGPT, open Settings, then Connectors, and add a custom connector with the address https://www.oncluemarket.xyz/api/mcp. In Claude Code, run: claude mcp add --transport http clue https://www.oncluemarket.xyz/api/mcp", "A Clue page opens. Sign in, choose whether it may also trade, and tap Approve.", "Ask away. It works as you: your Journal, your Portfolio, your limits. Disconnect it any time from Agents."],
-    "There is no key to copy. Apps that cannot sign in this way can use a key instead: open Agents, then Advanced: connect with a key.",
-    "For Claude Code, the Clue plugin adds everything in one install, with the commands /clue:research, /clue:portfolio, /clue:card, /clue:record, /clue:brief and /clue:trade:",
+    "Clue works inside Claude, ChatGPT, Codex, Cursor and other AI agents. You chat as you normally would, and your AI agent uses Clue for you.",
+    ["ul", "“What are the open crypto markets?”", "“Research Bitcoin above 100k this month and draft my take.”", "“What have the top forecasters said about the Fed?”", "“Back that take with $5.” (it prepares the order; you approve it in your wallet)", "“Make a card for my take.” (the card arrives as a picture in the chat)"],
+    ["ol", "In Claude or ChatGPT, open Settings, then Connectors, and add a custom connector with the address https://www.oncluemarket.xyz/api/mcp. In Claude Code, run: claude mcp add --transport http clue https://www.oncluemarket.xyz/api/mcp", "A Clue page opens. Sign in and tap Approve.", "Ask away. It works as you: your Journal and your positions. Disconnect it any time from Agents."],
+    "For Claude Code, the Clue plugin adds everything in one install, with the commands /clue:research, /clue:take, /clue:leaders, /clue:portfolio, /clue:card, /clue:record, /clue:brief and /clue:trade:",
     ["code", "export CLUE_KEY=your_key\nclaude plugin marketplace add majorlabs/cluemarket\nclaude plugin install clue@clue"],
-  ]],
-  ["approve", "Trading from your AI: you approve every trade", [
-    "Connect your AI with Also let it trade ticked. Then ask it to buy, for example \u201cPut $5 on Yes for the Fed hike.\u201d",
-    ["ol", "Your AI finds the market, tells you the outcome, amount and worst price, and prepares the trade in Clue.", "It gives you a link. Open it on your phone or computer: Clue shows exactly what will be bought. Waiting trades also show at the top of Agents.", "Tap Approve. The order goes from your own device with your own trading account, just like a trade you place yourself. Or tap Decline.", "Your AI can see whether it filled. A trade nobody approves expires after 15 minutes."],
-    "Your AI never places the order and never touches your money.",
-    "Want it hands-free? Tell your AI your budget, for example \u201c$20 a day, at most $5 a trade\u201d, and confirm it once in Clue. Trades inside it then go from your device while Clue is open, with no tap. Your AI can lower or pause it from the chat; only you can raise it. See it, pause it or resume it on Agents.",
-  ]],
-  ["AI agent-trading", "Agent wallets (advanced)", [
-    "Your AI agent can trade for you with an agent wallet on OutLayer, a secure custody service for AI agents. The wallet's keys stay in OutLayer's secure hardware, and you choose the limits.",
-    ["ol", "At app.outlayer.ai, open Custody, then Wallets, and create a wallet. In its policy, allow evm_sign, leave the other capabilities off, and save.", "In Clue, open Agents, then Agent wallet. Paste the wallet key (it starts with wk_), set your most per order and most per day, and switch it on.", "Connect your AI with “Also let it trade” ticked, or make a key with Can trade ticked for the Clue plugin.", "Ask your AI agent for trading_status, fund the trading account it shows (or use Add money), and run setup_trading once.", "Ask for a trade. Your AI agent shows you the market, the amount and the worst price, and waits for your yes."],
-    "Every order is checked by Clue before your wallet signs it: it must fit your limits and be close to the live market price, or it is refused. Clue signs only Polymarket sign-in, orders and Polymarket's trading permissions. It never signs transfers or withdrawals. Orders are sent to Polymarket from your own computer.",
-    "Everything your AI agent asks for shows under Agent wallet, signed or refused, with the reason. Switch it off there at any time, remove the key, or freeze the wallet on OutLayer.",
+    "Your AI can search markets, read takes and the leaderboard, research, draft a take, make a take card and prepare an order. It never buys or seals anything itself: it gives you a link, you review it and approve in your own wallet.",
   ]],
   ["safety", "How your money and keys are kept safe", [
-    ["ul", "Your trading wallet is yours. Clue never holds your money.", "Orders go from your own device or computer to Polymarket.", "Connecting an AI is a sign-in you approve. Nothing to copy, and you can disconnect any app from Agents, or all of them at once.", "A connected AI is read-only unless you tick Also let it trade.", "An OutLayer wallet key is stored sealed and is never shown again. Clue checks your limits and the live price on every order, and refuses anything else.", "Every request from your AI agent is logged where you can see it."],
+    ["ul", "Your wallet is yours. Clue never holds your money or your keys.", "Every seal, reply and order is signed in your own wallet.", "Connecting an AI is a sign-in you approve, and you can disconnect any app from Agents.", "An AI can prepare an order, but only you can approve it.", "Private research is isolated per account."],
   ]],
   ["faq", "Questions people ask", [
-    ["ul", "Do I need crypto to start? No. Sign in with email or Google and add money from any of the supported chains.", "What does 39¢ mean? Traders put the outcome at about 39%. Each share pays $1 if it comes in.", "Why did my research take a while? Clue searches for the latest news first. Most answers take under a minute.", "My deposit has not arrived. It stays at the top of Add money with its status. If it cannot finish, it goes back to your refund address automatically.", "Can my AI spend more than I allow? No. Your limits per order and per day are checked by Clue before anything is signed, and your wallet only holds what you put in it."],
+    ["ul", "Do I need crypto to start? You can sign in, research and read takes without any. To seal a take you need a little SOL, and to buy you need SOL or USDC in your wallet.", "What does 39¢ mean? Traders put the outcome at about 39%. Each share pays $1 if it comes true.", "Why did my research take a while? Clue searches for the latest news first. Most answers take under a minute.", "Can Clue change my take? No. It is sealed on Solana, and a changed take no longer matches its seal.", "Can my AI spend my money? No. It can only give you a link to review. You approve every order in your wallet."],
   ]],
   ["help", "Get help", [
     "Stuck, found a bug, or have an idea? Open an issue on GitHub and we will get back to you.",
@@ -998,17 +948,15 @@ async function connectView(id) {
     document.addEventListener("clue:account", () => { if (location.hash.startsWith("#/connect/")) route(); }, { once: true });
     return;
   }
-  const trade = el("input", { type: "checkbox", "aria-label": "Also let it trade" });   // off unless the person ticks it, whatever the app asked for
   const msg = el("p", { class: "err", role: "alert" });
   const go = async (approve, ev) => {
     card.querySelectorAll("button").forEach((b) => { b.disabled = true; }); ev.currentTarget.textContent = approve ? "Connecting…" : "Going back…";
-    try { const d = await post("/api/oauth/approve", { id, approve, canTrade: trade.checked }); location.href = d.redirect; }
+    try { const d = await post("/api/oauth/approve", { id, approve, canTrade: false }); location.href = d.redirect; }
     catch (e) { msg.textContent = e.message; card.querySelectorAll("button").forEach((b) => { b.disabled = false; }); }
   };
   card.replaceChildren(...kids(head),
     el("div", { class: "connect-can" }, el("b", { text: `${r.app} will be able to` }),
       el("ul", {}, ...["Search markets and read their chances", "Run research with your free daily allowance", "Save calls to your Journal and read it", "Read your Portfolio and make PnL cards"].map((t) => el("li", { text: t })))),
-    el("label", { class: "connect-trade" }, trade, el("span", {}, el("b", { text: "Also let it trade" }), el("small", { class: "muted", text: " Orders only within the limits you set under Agents, Agent wallet. It can never move money out." }))),
     el("div", { class: "connect-actions" }, el("button", { class: "btn primary", type: "button", text: "Approve", onclick: (ev) => go(true, ev) }), el("button", { class: "btn", type: "button", text: "Cancel", onclick: (ev) => go(false, ev) })),
     msg, el("p", { class: "muted small", text: "You can disconnect it at any time from Agents." }));
   app.replaceChildren(card);
@@ -1120,36 +1068,21 @@ async function approveView(id) {
 function agentsView() {
   const intro = el("section", { class: "card agents-hero" },
     el("h1", { text: "Agents" }),
-    el("p", { class: "muted", text: "Use Clue from Claude, Codex, Cursor or any AI agent. Ask it to research a market, save your call, check your Portfolio, make a PnL card, and, if you switch it on, trade within limits you set." }),
-    el("div", { class: "agents-try" }, ...["How is my portfolio doing?", "Research the Fed's December decision", "Make a PnL card for my biggest position", "What changed since my calls?"].map((t) => el("span", { class: "chip", text: `“${t}”` }))));
+    el("p", { class: "muted", text: "Use Clue from Claude, Codex, Cursor or any AI agent. Ask it to search markets, research one, read takes and the leaderboard, draft your take, make a card, and prepare a buy that you approve in your own wallet." }),
+    el("div", { class: "agents-try" }, ...["What are the open crypto markets?", "Research the Fed's December decision", "What have the top forecasters said about it?", "Make a card for my take"].map((t) => el("span", { class: "chip", text: `“${t}”` }))));
   if (!user) {
     app.replaceChildren(intro, el("div", { class: "card empty" }, el("h2", { text: "Sign in to connect your AI" }), el("p", { class: "muted", text: "Your AI agent works as you: your Journal, your Portfolio, your limits." }), el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: () => openAccountDialog("Sign in to connect your AI.") })));
     document.addEventListener("clue:account", () => { if (location.hash.startsWith("#/agents")) route(); }, { once: true });
     return;
   }
   agentHosts.keys = el("section", { class: "card agents-sec" });
-  agentHosts.wallet = el("section", { class: "card agents-sec" });
   const plugin = el("section", { class: "card agents-sec" },
     el("h2", { text: "The Clue plugin for Claude Code" }),
-    el("p", { class: "muted", text: "One install adds research, your Journal, your Portfolio, PnL cards and trading to Claude Code, with commands like /clue:research, /clue:portfolio, /clue:card, /clue:brief and /clue:trade." }),
+    el("p", { class: "muted", text: "One install adds research, takes, the leaderboard, your Portfolio and cards to Claude Code, with commands like /clue:research, /clue:take, /clue:leaders, /clue:portfolio and /clue:card." }),
     snippet("Install", "export CLUE_KEY=YOUR_KEY\nclaude plugin marketplace add majorlabs/cluemarket\nclaude plugin install clue@clue"),
-    el("p", { class: "muted small" }, "Make a key above first. For trading, tick Can trade and set up Agent wallet below. ", el("a", { href: "#/docs/agents", text: "Read the guide" })));
-  const waiting = el("div", { class: "agents-waiting" });
-  api("/api/agent-trades").then(({ trades }) => { if (!trades.length || !waiting.isConnected) return; waiting.replaceChildren(el("section", { class: "card agents-sec" }, el("h2", { text: "Waiting for your approval" }), ...trades.map((x) => el("a", { class: "aw-row", href: `#/approve/${x.id}` }, el("span", { text: `Buy ${x.outcome}` }), el("span", { class: "muted", text: (x.question || "").slice(0, 60) }), el("b", { text: `$${Number(x.amount).toFixed(2)}` }))))); }).catch(() => {});
-  const budget = el("section", { class: "card agents-sec" });
-  const drawBudget = async () => {
-    let d; try { d = await api("/api/agent-budget"); } catch { return; }
-    const b = d.budget, row = (k, v) => el("div", { class: "tk-row" }, el("span", { class: "muted", text: k }), el("b", { class: "num", text: v }));
-    const btn = (text, path, cls = "btn small") => el("button", { class: cls, type: "button", text, onclick: async (ev) => { ev.currentTarget.disabled = true; try { await post(path, {}); } catch { /* shown on redraw */ } drawBudget(); } });
-    budget.replaceChildren(el("h2", { text: "Your AI's budget" }),
-      el("p", { class: "muted", text: "Tell your AI your budget in the chat, for example \u201c$20 a day, at most $5 a trade\u201d, and confirm it here. Trades inside it then go from this device while Clue is open, with no tap." }),
-      b && (b.active || b.paused) ? el("div", { class: "approve-box" }, row("Most per trade", `$${Number(b.perTrade).toFixed(2)}`), row("Most per day", `$${Number(b.perDay).toFixed(2)}`), row("Used today", `$${Number(d.usedToday).toFixed(2)}`), b.note ? row("Note", b.note) : null, row("Status", b.active ? "On" : "Paused")) : el("p", { class: "muted small", text: "No budget yet, so every trade needs your Approve." }),
-      b?.pending ? el("a", { class: "btn primary small", href: `#/budget/${b.pending.id}`, text: `Confirm new budget: $${b.pending.perTrade} a trade, $${b.pending.perDay} a day` }) : null,
-      b?.active ? btn("Pause", "/api/agent-budget/pause") : b?.paused ? btn("Resume", "/api/agent-budget/resume", "btn primary small") : null);
-  };
-  drawBudget();
-  app.replaceChildren(el("div", { class: "agents-page" }, intro, waiting, budget, agentHosts.keys, plugin, agentHosts.wallet));
-  openAssistants(); openAgentWallet();
+    el("p", { class: "muted small" }, "Make a key above first. ", el("a", { href: "#/docs/agents", text: "Read the guide" })));
+  app.replaceChildren(el("div", { class: "agents-page" }, intro, agentHosts.keys, plugin));
+  openAssistants();
 }
 
 /* ---------- portfolio: what a person holds, and how it is doing ---------- */
