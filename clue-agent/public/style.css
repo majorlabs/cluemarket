@@ -1217,3 +1217,6 @@ a.who:hover{border-color:var(--brand)}
 .room-pick{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}.room-pick li{display:flex;justify-content:space-between;gap:10px;align-items:center}
 #room-dialog{max-width:440px}#room-dialog:focus{outline:none}#room-dialog .field{display:grid;gap:4px;margin:10px 0}#room-dialog .seg{margin:10px 0}
 .room-trade{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}.room-trade p{margin:0}
+
+.calls-strip,.friends-strip{padding:16px}
+.calls-hero .landing-actions{display:flex;gap:8px;flex-wrap:wrap}

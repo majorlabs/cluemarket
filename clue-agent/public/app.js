@@ -1468,7 +1468,6 @@ async function sharedView(shareId) {
 
 /* ---------- calls: pick a side before the clock runs out ---------- */
 // The front page. Markets that end soon, one tap to call a side. A call is a take, sealed on Solana, then scored the moment the market ends.
-const SURE = [["Hunch", 55], ["Fairly sure", 70], ["Very sure", 85]];
 const CALL_LABEL = (m, side) => (m.updown ? (side === "yes" ? "Up" : "Down") : side === "yes" ? "Yes" : "No");
 const clock = (secs) => {
   if (secs <= 0) return "Ended";
@@ -1486,11 +1485,8 @@ async function callsView(stale) {
   const left = (m) => m.closeTime - (Date.now() / 1000 + st.skew);
 
   const drawStrip = () => {
-    if (!st.addr) {
-      strip.replaceChildren(el("h2", { text: "Your record" }), el("p", { class: "muted", text: "Sign in and every call you make is kept as a record that cannot be edited later." }),
-        el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: () => S.connect().then((a) => { st.addr = a; loadMine(); draw(); }).catch(() => {}) }));
-      return;
-    }
+    if (!st.addr) { strip.hidden = true; strip.replaceChildren(); return; }
+    strip.hidden = false;
     const ts = st.takes || [];
     const done = ts.filter((t) => t.standing.status === "resolved"), right = done.filter((t) => t.standing.right).length;
     let streak = 0; for (const t of done) { if (!t.standing.right) break; streak++; }   // takes come newest first
@@ -1507,7 +1503,6 @@ async function callsView(stale) {
   const drawFilters = () => {
     const cats = ["", ...new Set(st.markets.map((m) => m.category).filter(Boolean))];
     filters.replaceChildren(
-      el("div", { class: "seg", role: "group", "aria-label": "How sure are you" }, ...SURE.map(([t, v]) => el("button", { type: "button", "aria-pressed": String(st.sure === v), text: t, onclick: () => { st.sure = v; drawFilters(); } }))),
       cats.length > 2 ? el("div", { class: "seg", role: "group", "aria-label": "Category" }, ...cats.map((c) => el("button", { type: "button", "aria-pressed": String(st.cat === c), text: c ? c[0].toUpperCase() + c.slice(1) : "All", onclick: () => { st.cat = c; drawFilters(); draw(); } }))) : null);
   };
 
@@ -1567,14 +1562,12 @@ async function callsView(stale) {
       el("p", { class: "eyebrow", text: "Call it. Prove it." }),
       el("h1", { text: "Call the next move." }),
       el("p", { class: "muted", text: "Pick a side before the clock runs out. Your call is sealed on Solana, scored the moment the market ends, and added to a record nobody can edit." }),
-      el("div", { class: "landing-actions" }, el("a", { class: "btn", href: "#/practice", text: "Try with practice money" }), el("a", { class: "btn", href: "#/leaders", text: "Today’s leaderboard" }))),
-    el("section", { class: "card friends-strip" },
-      el("h2", { text: "Play with friends" }),
-      el("p", { class: "muted", text: "Send a link. No wallet or money needed to join." }),
       el("div", { class: "landing-actions" },
-        el("button", { class: "btn", type: "button", text: "Game night", onclick: () => { const ev = eventsFrom(st.markets); if (!ev.length) { alert("No matches are on in the next day. Try an open room, or challenge a friend on any market below."); return; } startRoomDialog({ mode: "night", markets: ev }); } }),
+        el("button", { class: "btn primary", type: "button", text: "Game night", onclick: () => { const ev = eventsFrom(st.markets); if (!ev.length) { alert("No matches are on in the next day. Try an open room, or challenge a friend on any market below."); return; } startRoomDialog({ mode: "night", markets: ev }); } }),
         el("button", { class: "btn", type: "button", text: "Open a room", onclick: () => startRoomDialog({ mode: "chat" }) }),
-        el("span", { class: "muted small", text: "Or tap Challenge a friend on any market." }))),
+        el("a", { class: "btn", href: "#/practice", text: "Practice money" }),
+        el("a", { class: "btn", href: "#/leaders", text: "Leaderboard" })),
+      el("p", { class: "muted small", text: "Play with friends: tap Challenge a friend on any market, or start a game night or room. Joining takes a name, no wallet." })),
     strip, filters, list);
   drawStrip(); drawFilters();
   loadMarkets();
