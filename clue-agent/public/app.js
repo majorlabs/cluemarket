@@ -1449,7 +1449,7 @@ function openWelcome({ force = false } = {}) {
       el("li", { text: "Sign in with email, Google, Phantom or Solflare. Fund your wallet with USDC or SOL, then buy Yes or No. You can sell before the market closes." }),
       el("li", { text: "Add a take to say why. It is sealed on Solana with a timestamp, so nobody can change it later and your record stays honest." })),
     el("h3", { text: "Not available everywhere" }),
-    el("p", { text: "Trading is not open in the United States, the United Kingdom, France, Germany, Italy, the Netherlands, Belgium, Australia, Japan, Singapore, Thailand, Taiwan, Poland, Russia and several other places. If you are in one of them, you can read and research but not trade. Do not use a VPN to get around this." }),
+    el("p", null, "Trading is not open in the United States, or in a short list of other places that World, the market provider, does not allow. If you are in one of them, you can read and research but not trade. Do not use a VPN to get around this. ", el("a", { href: "https://docs.world.xyz/countries", target: "_blank", rel: "noopener noreferrer", text: "See the full list" }), "."),
     where,
     el("h3", { text: "Know the risks" }),
     el("ul", { class: "welcome-steps" },
