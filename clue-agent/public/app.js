@@ -436,6 +436,12 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 /* ---------- takes: home, markets, a take, the leaderboard ---------- */
+function payPicker(st, onChange) {
+  const box = el("div", { class: "seg pay", role: "group", "aria-label": "Pay with" });
+  const draw = () => box.replaceChildren(...[["usdc", "USDC"], ["sol", "SOL"]].map(([k, t]) => el("button", { type: "button", "aria-pressed": String(st.pay === k), text: `Pay with ${t}`, onclick: () => { st.pay = k; draw(); if (onChange) onChange(); } })));
+  draw();
+  return { box, draw };
+}
 const followed = () => { try { return JSON.parse(localStorage.getItem("clue:follows") || "[]").filter((x) => typeof x === "string"); } catch { return []; } };
 const setFollowed = (list) => { try { localStorage.setItem("clue:follows", JSON.stringify([...new Set(list)].slice(0, 20))); } catch { /* storage blocked */ } };
 function followButton(addr) {
@@ -521,10 +527,11 @@ async function forecasterView(addr, stale) {
     box.replaceChildren(...(d.takes.length ? d.takes.map(takeCard) : [el("p", { class: "muted", text: "No takes from this wallet." })]));
     const open = d.takes.filter((t) => t.standing.status === "open");
     if (open.length) {
+      const pst = { pay: "usdc" };
       const S = window.clueSolana, amt = el("input", { type: "number", min: "1", step: "1", value: "5", "aria-label": "Dollars per take" });
       const msg = el("p", { class: "take-status", role: "status" }), go = el("button", { class: "btn primary", type: "button", text: `Back all ${open.length} open take${open.length === 1 ? "" : "s"}` });
       copy.hidden = false;
-      copy.replaceChildren(el("h2", { text: "Trade with them" }), el("p", { class: "muted", text: "Back every open take at once. Your wallet asks you to approve once. Each order goes to World as its own trade." }), el("label", { class: "take-field" }, el("span", { text: "Dollars per take, paid in USDC" }), amt), go, msg);
+      copy.replaceChildren(el("h2", { text: "Trade with them" }), el("p", { class: "muted", text: "Back every open take at once. Your wallet asks you to approve once. Each order goes to World as its own trade." }), el("label", { class: "take-field" }, el("span", { text: "Dollars per take" }), amt), el("div", { class: "take-field" }, el("span", { text: "How you pay" }), payPicker(pst).box), go, msg);
       S.access().then((a) => { if (!a.allowed) { go.disabled = true; msg.textContent = "Trading is not available in your country."; } }).catch(() => {});
       go.addEventListener("click", async () => {
         go.disabled = true; msg.classList.remove("bad"); msg.textContent = "";
@@ -532,7 +539,8 @@ async function forecasterView(addr, stale) {
           await S.connect();
           const items = [];
           for (const t of open) { const m = await S.worldMarket(t.record.marketId); items.push({ market: m, isYes: t.record.side === "yes", usd: Number(amt.value) }); }
-          await S.worldOrders(items);
+          await S.checkFunds(pst.pay, Number(amt.value), items.length);
+          await S.worldOrders(items, pst.pay);
           msg.textContent = `Done. ${items.length} order${items.length === 1 ? "" : "s"} placed.`;
         } catch (e) { msg.classList.add("bad"); msg.textContent = mkErr(e); }
         go.disabled = false;
@@ -572,7 +580,7 @@ async function takeView(qs, stale) {
   catch (e) { if (!stale()) app.replaceChildren(back, errBox("Couldn’t load this market", e.message, route)); return; }
   if (stale()) return;
   document.title = "Make a take — Clue";
-  const st = { side: "yes", conf: 60, stake: 5, wallet: null, sealed: null, takeId: null, busy: false, allowed: true, sources: [] };
+  const st = { side: "yes", conf: 60, stake: 5, wallet: null, sealed: null, takeId: null, busy: false, allowed: true, sources: [], pay: "usdc" };
   const text = el("textarea", { class: "take-text", maxlength: "280", rows: "3", placeholder: "Your take, in a sentence", "aria-label": "Your take" });
   const conf = el("input", { type: "range", min: "1", max: "99", value: String(st.conf), "aria-label": "How sure you are", oninput: () => { st.conf = Number(conf.value); draw(); } });
   const stake = el("input", { type: "number", min: "1", step: "1", value: String(st.stake), "aria-label": "Amount in dollars", oninput: () => { st.stake = Number(stake.value); draw(); } });
@@ -610,7 +618,6 @@ async function takeView(qs, stale) {
   }
   async function run(fn) { if (st.busy) return; st.busy = true; say(""); draw(); try { await fn(); } catch (e) { say(mkErr(e), true); } st.busy = false; draw(); }
   const connect = () => run(async () => { st.wallet = await S.connect(); say("Wallet connected."); try { const b = await S.balances(); funds.textContent = `Your wallet holds $${b.usdc.toFixed(2)} USDC and ${b.sol.toFixed(3)} SOL.`; } catch { /* balance is a convenience */ } });
-  const needUsdc = async (usd) => { const b = await S.balances(); if (b.usdc + 1e-9 < usd) throw new Error(`Your wallet holds $${b.usdc.toFixed(2)} USDC and this needs $${usd}. Add USDC first: buy it with a card in Solflare, or send USDC on Solana to ${st.wallet || "your wallet address"}.`); };
   const save = async () => { const r = await S.saveTake({ record: st.sealed.record, signature: st.sealed.signature }); st.takeId = r.id; };
   const seal = () => run(async () => {
     st.sealed = await S.seal({ text: text.value, confidence: st.conf, marketId: m.ticker, side: st.side, priceCents: Math.round(price() * 100), owner: st.wallet, sources: st.sources });
@@ -619,8 +626,8 @@ async function takeView(qs, stale) {
     try { await save(); say("Sealed on Solana and saved. It can no longer be changed."); } catch (e) { say(`Sealed on Solana. Saving the page failed: ${mkErr(e)}`, true); }
   });
   const order = () => run(async () => {
-    await needUsdc(st.stake);
-    const r = await S.worldOrder({ market: m, isYes: st.side === "yes", usd: st.stake });
+    await S.checkFunds(st.pay, st.stake);
+    const r = await S.worldOrder({ market: m, isYes: st.side === "yes", usd: st.stake, pay: st.pay });
     say("Order placed.");
     actions.append(el("a", { class: "btn", href: solscanTx(r.signature), target: "_blank", rel: "noopener noreferrer", text: "See the order ↗" }));
   });
@@ -631,7 +638,8 @@ async function takeView(qs, stale) {
     el("label", { class: "take-field" }, el("span", { text: "What do you think will happen?" }), text),
     el("div", { class: "take-field" }, el("span", null, "How sure are you? ", confLabel), conf),
     el("div", { class: "take-field" }, el("span", { text: "Your side" }), sideBox),
-    el("label", { class: "take-field" }, el("span", { text: "Amount to back it with, paid in USDC" }), stake),
+    el("label", { class: "take-field" }, el("span", { text: "Amount to back it with, in dollars" }), stake),
+    el("div", { class: "take-field" }, el("span", { text: "How you pay" }), payPicker(st).box),
     stats, funds, actions, status, geo));
   draw();
   try { const a = await S.access(); st.allowed = !!a.allowed; if (!a.allowed && !stale()) geo.textContent = "Trading is not available in your country. You can still seal a take."; } catch { st.allowed = true; }
@@ -646,7 +654,7 @@ async function takePageView(id, stale) {
   if (stale()) return;
   const r = d.take.record, mk = d.market, s = d.standing;
   document.title = `“${r.text.slice(0, 60)}” — Clue`;
-  const st = { stake: 5, wallet: null, busy: false, allowed: true, market: null };
+  const st = { stake: 5, wallet: null, busy: false, allowed: true, market: null, pay: "usdc" };
   const live = mk ? mk[r.side] : null;
   const verdict = s.status === "resolved" ? (s.right ? `Called it. A $100 stake at ${r.priceCents}¢ would have returned ${s.returnPct >= 0 ? "+" : ""}${s.returnPct}%.` : "The market went the other way.") : mk && mk.closeTime ? `Open. The market closes ${onDay(mk.closeTime * 1000)}.` : "Open.";
   const status = el("p", { class: "take-status", role: "status" });
@@ -658,9 +666,8 @@ async function takePageView(id, stale) {
     if (!st.wallet) st.wallet = await S.connect();
     if (!st.market) st.market = await S.worldMarket(r.marketId);
     const isYes = same ? r.side === "yes" : r.side !== "yes";
-    const bal = await S.balances();
-    if (bal.usdc + 1e-9 < st.stake) throw new Error(`Your wallet holds $${bal.usdc.toFixed(2)} USDC and this needs $${st.stake}. Add USDC first: buy it with a card in Solflare, or send USDC on Solana to ${st.wallet}.`);
-    const out = await S.worldOrder({ market: st.market, isYes, usd: st.stake });
+    await S.checkFunds(st.pay, st.stake);
+    const out = await S.worldOrder({ market: st.market, isYes, usd: st.stake, pay: st.pay });
     say(same ? "You backed this take." : "You faded this take.");
     actions.append(el("a", { class: "btn", href: solscanTx(out.signature), target: "_blank", rel: "noopener noreferrer", text: "See the order ↗" }));
   });
@@ -691,7 +698,7 @@ async function takePageView(id, stale) {
       mk ? el("p", { class: "muted" }, "On ", el("a", { href: `#/take?m=${encodeURIComponent(r.marketId)}`, text: mk.title })) : null,
       el("p", { class: "verdict", text: verdict }), sourceLinks(r.sources),
       el("div", { class: "seal" }, el("b", { text: "Sealed on Solana" }), el("span", { class: "muted small", text: `${onDay(d.take.sealedAt || d.take.createdAt)}, before the result. This text cannot be changed without breaking the seal.` }), el("a", { class: "small", href: solscanTx(d.take.signature), target: "_blank", rel: "noopener noreferrer", text: "Check the transaction on Solscan ↗" })),
-      s.status === "open" ? el("label", { class: "take-field" }, el("span", { text: "Amount, paid in USDC" }), stake) : null, actions, status),
+      s.status === "open" ? el("label", { class: "take-field" }, el("span", { text: "Amount in dollars" }), stake) : null, s.status === "open" ? el("div", { class: "take-field" }, el("span", { text: "How you pay" }), payPicker(st).box) : null, actions, status),
     el("section", { class: "card thread-card" }, el("h2", { text: "Replies" }), list, cbox, post, cstatus));
   draw();
   try { const a = await S.access(); st.allowed = !!a.allowed; if (!a.allowed && !stale()) say("Trading is not available in your country. You can still read and reply."); } catch { st.allowed = true; }

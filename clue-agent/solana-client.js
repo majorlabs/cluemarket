@@ -20,6 +20,16 @@ const b58 = (bytes) => { let n = 0n; for (const b of bytes) n = n * 256n + BigIn
 const cleanComment = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
 const sha256hex = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
+const SOL = 'So11111111111111111111111111111111111111112';
+const SOL_BUFFER = 1.01;
+/** The amount to send World, in the paying token's smallest unit. SOL is priced in dollars first, with 1% extra for the price moving. */
+async function inputAmount(pay, usd) {
+  if (pay !== 'sol') return String(Math.round(Number(usd) * 1e6));
+  const { usd: px } = await own('/api/world/solprice');
+  return String(Math.ceil((Number(usd) / px) * SOL_BUFFER * 1e9));
+}
 const b64 = (bytes) => { let s = ''; bytes.forEach((b) => { s += String.fromCharCode(b); }); return btoa(s); };
 const own = async (path, init) => {
   const r = await fetch(path, init);
@@ -90,13 +100,13 @@ window.clueSolana = {
   access: () => own('/api/world/access'),
   async worldMarket(ticker) { return (await own(`/api/world/market/${encodeURIComponent(ticker)}`)).market; },
   /** Back or fade on World. USDC pays; World routes it to the outcome token in one transaction that the wallet signs. */
-  async worldOrder({ market, isYes, usd }) {
+  async worldOrder({ market, isYes, usd, pay = 'usdc' }) {
     const p = provider();
     if (!p) throw new Error('Install Solflare to continue.');
     const mint = isYes ? market.yesMint : market.noMint;
     if (!mint) throw new Error('This market cannot be traded right now.');
     if (!(Number(usd) >= 1)) throw new Error('Enter an amount of at least $1.');
-    const q = new URLSearchParams({ inputMint: USDC, outputMint: mint, amount: String(Math.round(Number(usd) * 1e6)), userPublicKey: String(p.publicKey) });
+    const q = new URLSearchParams({ inputMint: pay === 'sol' ? SOL : USDC, outputMint: mint, amount: await inputAmount(pay, usd), userPublicKey: String(p.publicKey) });
     const o = await own(`/api/world/order?${q}`);
     if (!o.transaction) throw new Error('World did not return an order.');
     const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(o.transaction), (c) => c.charCodeAt(0)));
@@ -110,17 +120,31 @@ window.clueSolana = {
     const p = provider();
     if (!p || !p.publicKey) throw new Error('Connect your wallet first.');
     const c = conn(), owner = new PublicKey(String(p.publicKey));
-    const [lamports, tokens] = await Promise.all([c.getBalance(owner), c.getParsedTokenAccountsByOwner(owner, { mint: new PublicKey(USDC) })]);
-    const usdc = tokens.value.reduce((n, a) => n + Number(a.account.data.parsed.info.tokenAmount.uiAmount || 0), 0);
+    // The USDC account sits at a fixed address, so a plain lookup works. The free RPC refuses searches by owner.
+    const [ata] = PublicKey.findProgramAddressSync([owner.toBuffer(), new PublicKey(TOKEN_PROGRAM).toBuffer(), new PublicKey(USDC).toBuffer()], new PublicKey(ATA_PROGRAM));
+    const [lamports, usdc] = await Promise.all([c.getBalance(owner), c.getTokenAccountBalance(ata).then((r) => Number(r.value.uiAmount || 0), () => 0)]);
     return { sol: lamports / 1e9, usdc };
   },
+  /** Says plainly whether the wallet can pay, in USDC or SOL. Throws a message the person can act on. */
+  async checkFunds(pay, usd, count = 1) {
+    const p = provider(), need = Number(usd) * count;
+    let b; try { b = await this.balances(); } catch { return null; } // if the balance cannot be read, let the wallet and World decide
+    if (pay === 'sol') {
+      const { usd: px } = await own('/api/world/solprice');
+      const sol = (need / px) * SOL_BUFFER + 0.01 * count;
+      if (b.sol + 1e-9 < sol) throw new Error(`Your wallet holds ${b.sol.toFixed(3)} SOL and this needs about ${sol.toFixed(3)} SOL ($${need.toFixed(2)} plus fees). Add SOL, or pay with USDC.`);
+    } else if (b.usdc + 1e-9 < need) {
+      throw new Error(`Your wallet holds $${b.usdc.toFixed(2)} USDC and this needs $${need.toFixed(2)}. Pay with SOL instead, or add USDC to ${String(p.publicKey)}.`);
+    }
+    return b;
+  },
   /** Several orders, one wallet approval. Each is still its own transaction, signed in the person's wallet. */
-  async worldOrders(items) {
+  async worldOrders(items, pay = 'usdc') {
     const p = provider();
     if (!p) throw new Error('Install Solflare to continue.');
     const built = await Promise.all(items.map(async ({ market, isYes, usd }) => {
       const mint = isYes ? market.yesMint : market.noMint;
-      const q = new URLSearchParams({ inputMint: USDC, outputMint: mint, amount: String(Math.round(Number(usd) * 1e6)), userPublicKey: String(p.publicKey) });
+      const q = new URLSearchParams({ inputMint: pay === 'sol' ? SOL : USDC, outputMint: mint, amount: await inputAmount(pay, usd), userPublicKey: String(p.publicKey) });
       const o = await own(`/api/world/order?${q}`);
       return VersionedTransaction.deserialize(Uint8Array.from(atob(o.transaction), (c) => c.charCodeAt(0)));
     }));
