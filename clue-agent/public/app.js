@@ -242,11 +242,18 @@ async function connectPrivy() {
     $("account-status").textContent = e.message || "Sign-in was cancelled. Try again.";
   }
 }
+// Lets the Solana wallet code open sign-in (email, Google, Phantom or Solflare) when someone has no wallet yet.
+window.clueSignIn = async () => {
+  await loadPrivy();
+  const accessToken = await window.cluePrivy.login();
+  await post("/api/privy/login", { accessToken });
+  await refreshAccount();
+};
 async function refreshAccount() {
   try { user = (await api("/api/wallet/session"))?.user || null; } catch { user = null; }
   drawAccountButton(); syncSavedSetup(); if (user) startBudgetRunner();
   document.dispatchEvent(new CustomEvent("clue:account"));
-  if (user && String(user.id).startsWith("privy:")) { try { const d = await api("/api/privy/wallet"); if (d.wallet) { myWallet = d.wallet; drawAccountButton(); } } catch { /* the button says Account until it is known */ } }
+  if (user && String(user.id).startsWith("privy:")) { try { const d = await api("/api/privy/wallet"); if (d.solana || d.wallet) { myWallet = d.solana || d.wallet; drawAccountButton(); } } catch { /* the button says Account until it is known */ } }
   if (!user) myWallet = null;
 }
 // What the header shows for a signed-in person: a small avatar and a short address. Never an email.
@@ -609,7 +616,7 @@ async function takeView(qs, stale) {
     const px = price(), e = S.edge(st.conf, px), pay = S.payoutIfRight(st.stake, px);
     stats.textContent = `The market charges ${cents(px)} for ${st.side === "yes" ? "Yes" : "No"}. Your edge: ${e > 0 ? "+" : ""}${e} points.` + (pay ? ` $${st.stake} pays $${pay.payout.toFixed(2)} if you are right.` : "");
     actions.replaceChildren(...kids(
-      !st.wallet ? el("button", { class: "btn primary", type: "button", disabled: st.busy, text: "Connect Solflare", onclick: connect }) : null,
+      !st.wallet ? el("button", { class: "btn primary", type: "button", disabled: st.busy, text: "Sign in to continue", onclick: connect }) : null,
       st.wallet && !st.sealed ? el("button", { class: "btn primary", type: "button", disabled: st.busy, text: st.busy ? "Sealing…" : "Seal my take", onclick: seal }) : null,
       st.sealed && !st.takeId ? el("button", { class: "btn primary", type: "button", disabled: st.busy, text: "Save my take page", onclick: save }) : null,
       st.takeId ? el("a", { class: "btn primary", href: `#/t/${st.takeId}`, text: "Open my take" }) : null,
@@ -683,7 +690,7 @@ async function takePageView(id, stale) {
   drawComments(d.comments);
   const cbox = el("textarea", { class: "take-text", rows: "2", maxlength: "400", placeholder: "Reply to this take", "aria-label": "Reply" });
   const cstatus = el("p", { class: "take-status", role: "status" });
-  const post = el("button", { class: "btn", type: "button", text: "Reply with Solflare", onclick: async () => {
+  const post = el("button", { class: "btn", type: "button", text: "Reply", onclick: async () => {
     post.disabled = true; cstatus.textContent = ""; cstatus.classList.remove("bad");
     try { await S.comment(id, cbox.value); cbox.value = ""; const nd = await api(`/api/takes/${encodeURIComponent(id)}`); drawComments(nd.comments); }
     catch (e) { cstatus.textContent = mkErr(e); cstatus.classList.add("bad"); }
@@ -744,7 +751,7 @@ const DOCS = [
     "Orders go from your own device straight to Polymarket. Orders still waiting on the market show in Portfolio, where you can cancel them.",
   ]],
   ["money", "Add money and withdraw", [
-    "To trade on World you pay with USDC from your own Solana wallet, and Clue never holds it. Need USDC? Buy it with a card in Solflare, or send it to your wallet address from an exchange. On the older Polymarket path, open Portfolio and tap Add money to send USDC from Solana or Polygon.",
+    "To trade on World you pay with USDC from your own Solana wallet, and Clue never holds it. Need USDC? Send it to your wallet address from an exchange, or buy it with a card in Phantom or Solflare. On the older Polymarket path, open Portfolio and tap Add money to send USDC from Solana or Polygon.",
     ["ol", "Choose what you are sending and how much. Clue shows what will arrive.", "Tap Get my deposit address and send to it from your wallet or exchange.", "The deposit stays at the top of Add money, with live status, until it lands. It stays there after a refresh too.", "If a deposit cannot finish, it goes back to your refund address. Clue shows when and where."],
     "A deposit sent earlier can be added by pasting its address. To take money out, tap Withdraw in Portfolio and choose the chain and address. Withdrawals go through Polymarket's own bridge.",
   ]],
