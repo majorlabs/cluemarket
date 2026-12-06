@@ -173,3 +173,14 @@ Built during the hackathon: sealed takes on Solana, trading on World's Solana ma
 - The take, reply and order code signs with that wallet (`window.cluePrivySolana`), and falls back to Solflare in the browser.
 - The account menu shows the Solana address. `/api/privy/wallet` returns both `wallet` (Ethereum) and `solana`.
 - Privy dashboard: embedded Solana wallets must be enabled for the app (Wallets, Embedded wallets, Solana). The public app config showed creation off for both chains on Dec 6.
+
+## Core product restored (Dec 6)
+
+Clue is a prediction market first. Takes, the leaderboard and Follow are a layer on top of the markets.
+
+- Home is the market board: categories (crypto, culture, economy, finance, politics, sports, weather) from World, live Yes and No prices, search, and the latest takes underneath. A switch moves between Solana (World) and Polygon (Polymarket).
+- Each market has its own page `#/m/<ticker>`: chance, Buy Yes or No (pay with USDC or SOL), your position with Sell and Share, takes on that market, Make a take, Research it.
+- Portfolio `#/portfolio` shows World positions read from World's positions API (value, profit, Sell, Share card), with the wallet address and balances. The Polymarket portfolio is at `#/portfolio/polymarket`.
+- Sell is one `/order` call with the outcome token as input and USDC as output. World needs a bid on that side; the page says so when there is none.
+- Share cards for positions reuse the existing card. A take page has Share on X and Copy link.
+- Still to do: the Claude Code plugin and MCP tools reading and backing takes; a real signed order and sell from a funded wallet.

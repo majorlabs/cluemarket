@@ -41,3 +41,11 @@ test('rate limit', () => {
   assert.equal(allow('k', 3, 1001), false);
   assert.equal(allow('k', 3, 62000), true);
 });
+
+test('a World position is read in dollars and shares, not base units', async () => {
+  const { normalizePosition } = await import('../world.mjs');
+  const p = normalizePosition({ marketTicker: 'WXBTC60M-26DEC061000-60', eventTicker: 'WXBTC60M-26DEC061000', marketTitle: 'BTC price up in next 60 mins?', shortTitle: 'BTC up', outcome: 'YES', outcomeMint: 'M'.repeat(44), size: '12500000', avgEntryPrice: '0.40', markPrice: '0.55', costBasisUsd: '5000000', marketValueUsd: '6875000', unrealizedPnlUsd: '1875000', unrealizedPnlPercent: '37.5', status: 'active' });
+  assert.equal(p.shares, 12.5); assert.equal(p.paid, 5); assert.equal(p.value, 6.875); assert.equal(p.pnl, 1.875); assert.equal(p.side, 'yes'); assert.equal(p.entry, 0.4);
+  const q = normalizePosition({ marketTicker: 'X', outcome: 'no', size: '1000000', avgEntryPrice: '0.2' });
+  assert.equal(q.side, 'no'); assert.equal(q.value, null); assert.equal(q.pnl, null);
+});
