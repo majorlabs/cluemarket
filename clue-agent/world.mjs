@@ -35,6 +35,16 @@ export function normalizeMarket(m, event) {
 }
 function fillRules(r) { return String(r.template).replace(/\{(\w+)\}/g, (_, k) => (r.tokens && r.tokens[k] ? String(r.tokens[k].value) : '')); }
 
+/** One open position in the shape the page uses. World reports sizes and dollar fields in 6-decimal base units. */
+export function normalizePosition(p) {
+  const usd = (v) => { const n = num(v); return n === null ? null : n / 1e6; };
+  return {
+    ticker: p.marketTicker, eventTicker: p.eventTicker, title: p.shortTitle || p.marketTitle || '', question: p.marketTitle || '',
+    side: String(p.outcome || '').toLowerCase() === 'no' ? 'no' : 'yes', mint: p.outcomeMint, shares: (usd(p.size) || 0),
+    entry: num(p.avgEntryPrice), mark: num(p.markPrice), paid: usd(p.costBasisUsd), value: usd(p.marketValueUsd), pnl: usd(p.unrealizedPnlUsd), pnlPct: num(p.unrealizedPnlPercent), status: String(p.status || ''), image: p.imageUrl || null,
+  };
+}
+
 export function normalizeEvent(e) {
   return { ticker: e.ticker, title: e.title, subtitle: e.subtitle || '', image: e.imageUrl || null, category: e.category || '', volume: num(e.volume) || 0, markets: (e.markets || []).map((m) => normalizeMarket(m, e)).filter((m) => m.status === 'active' && m.yes && m.no && m.yesMint) };
 }
@@ -93,6 +103,16 @@ export async function worldRoute(req, res, url, { json, getBody }, env = process
       const usd = Number(((await r.json().catch(() => ({})))[SOL_MINT] || {}).usdPrice);
       if (!(usd > 1)) { json(res, 502, { error: 'Could not read the SOL price. Pay with USDC or try again.' }); return true; }
       cache.set('solprice', { t: Date.now(), v: usd }); json(res, 200, { usd }); return true;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/world/categories') {
+      const d = await meta('/api/v1/categories?status=active', env, 300000);
+      json(res, 200, { categories: Object.keys(d.categories || {}).filter((k) => /^[a-z0-9-]{1,40}$/.test(k)) }); return true;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/world/positions') {
+      const w = url.searchParams.get('wallet') || '';
+      if (!MINT.test(w)) { json(res, 400, { error: 'That wallet address is not valid.' }); return true; }
+      const d = await meta(`/api/v1/positions?${new URLSearchParams({ wallet: w })}`, env, 4000);
+      json(res, 200, { positions: (d.positions || []).map(normalizePosition) }); return true;
     }
     if (req.method === 'GET' && url.pathname === '/api/world/events') {
       const p = new URLSearchParams({ limit: '40', withNestedMarkets: 'true', status: 'active' });

@@ -111,7 +111,7 @@ function setNav(name) {
 $("top-search").addEventListener("submit", (e) => {
   e.preventDefault();
   const q = $("top-q").value.trim();
-  if (q.length >= 2) location.hash = `#/takes?q=${encodeURIComponent(q)}`;
+  if (q.length >= 2) location.hash = `#/markets?q=${encodeURIComponent(q)}`;
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) { e.preventDefault(); $("top-q").focus(); }
@@ -425,11 +425,14 @@ async function route() {
   if (parts[0] === "approve") { setNav("agents"); return approveView(parts[1] || ""); }
   if (parts[0] === "budget") { setNav("agents"); return budgetView(parts[1] || ""); }
   if (parts[0] === "docs") { setNav(""); return docsView(parts[1]); }
-  if (parts[0] === "portfolio") { setNav("portfolio"); return portfolioView(stale); }
+  if (parts[0] === "portfolio" && parts[1] === "polymarket") { setNav("portfolio"); const r = await portfolioView(stale); if (!stale()) app.prepend(venueSwitch("portfolio", "polygon")); return r; }
+  if (parts[0] === "portfolio") { setNav("portfolio"); return worldPortfolioView(stale); }
+  if (parts[0] === "m" && parts[1]) { setNav("markets"); return marketPageView(decodeURIComponent(parts[1]), stale); }
+  if (parts[0] === "markets") { setNav("markets"); return marketsView(qs, stale); }
   if (parts[0] === "card") { setNav(""); return cardView(parts[1] || ""); }
-  if (parts[0] === "takes") { setNav("takes"); return takesListView(qs, stale); }
+  if (parts[0] === "takes") { setNav("takes"); return homeView(stale); }
   if (parts[0] === "take") { setNav("takes"); return takeView(qs, stale); }
-  if (parts[0] === "t" && parts[1]) { setNav("home"); return takePageView(parts[1], stale); }
+  if (parts[0] === "t" && parts[1]) { setNav("takes"); return takePageView(parts[1], stale); }
   if (parts[0] === "leaders") { setNav("leaders"); return leadersView(stale); }
   if (parts[0] === "f" && parts[1]) { setNav("leaders"); return forecasterView(parts[1], stale); }
   if (parts[0] === "board" || qs.get("q") || qs.get("tag") || qs.get("sort")) {
@@ -437,8 +440,8 @@ async function route() {
     buildCategories(qs.get("q") ? null : qs.get("tag") || "");
     return boardView(qs.get("tag") || "", qs.get("q") || "", stale, qs.get("sort") || "trending");
   }
-  setNav("home");
-  return homeView(stale);
+  setNav("markets");
+  return marketsView(qs, stale);
 }
 window.addEventListener("hashchange", route);
 
@@ -491,10 +494,10 @@ async function homeView(stale) {
   const follows = followed();
   const board = el("div", { class: "card side-card" }, el("p", { class: "loading", role: "status", text: "Loading…" }));
   const hero = el("section", { class: "landing" },
-    el("p", { class: "eyebrow", text: "Prediction markets on Solana" }),
+    el("p", { class: "eyebrow", text: "Takes" }),
     el("h1", { text: "Follow forecasters who can prove they were right." }),
     el("p", { class: "lead", text: "Write your take, seal it on Solana before the event, and back it with real money. Every call is timestamped and checked against how the market resolves." }),
-    el("div", { class: "landing-actions" }, el("a", { class: "btn primary", href: "#/takes", text: "Make a take" }), el("a", { class: "btn", href: "#/leaders", text: "See the leaderboard" })));
+    el("div", { class: "landing-actions" }, el("a", { class: "btn primary", href: "#/", text: "Pick a market and make a take" }), el("a", { class: "btn", href: "#/leaders", text: "See the leaderboard" })));
   const how = el("ol", { class: "landing-how" },
     ...[["Ask", "Clue researches any question and shows its sources."], ["Take", "Say what you think and how sure you are."], ["Seal", "Your take is hashed and written to Solana by your own wallet."], ["Back it", "Put money behind it, or fade someone else’s take."]].map(([h, p], i) => el("li", null, el("b", { text: `${i + 1}. ${h}` }), el("span", { text: p }))));
   const mode = { v: follows.length ? "following" : "all" };
@@ -506,7 +509,7 @@ async function homeView(stale) {
     try {
       const d = await api(mode.v === "following" && follows.length ? `/api/takes?owners=${follows.map(encodeURIComponent).join(",")}` : "/api/takes");
       if (stale()) return;
-      feed.replaceChildren(...(d.takes.length ? d.takes.slice(0, 10).map(takeCard) : [el("div", { class: "card empty" }, el("p", { text: mode.v === "following" ? "The wallets you follow have not posted a take yet." : "No takes yet. Be the first." }), el("a", { class: "btn primary", href: "#/takes", text: "Make a take" }))]));
+      feed.replaceChildren(...(d.takes.length ? d.takes.slice(0, 10).map(takeCard) : [el("div", { class: "card empty" }, el("p", { text: mode.v === "following" ? "The wallets you follow have not posted a take yet." : "No takes yet. Be the first." }), el("a", { class: "btn primary", href: "#/", text: "Pick a market" }))]));
     } catch (e) { if (!stale()) feed.replaceChildren(errBox("Couldn’t load takes", e.message, route)); }
   }
   drawTabs(); loadFeed();
@@ -557,24 +560,188 @@ async function forecasterView(addr, stale) {
   catch (e) { if (!stale()) box.replaceChildren(errBox("Couldn’t load takes", e.message, route)); }
 }
 
-async function takesListView(qs, stale) {
-  document.title = "Markets — Clue";
-  const q = qs.get("q") || "";
-  const box = el("div", { class: "take-list" });
+/* ---------- markets: the board, a market page, and your positions ---------- */
+const CAT_LABEL = { crypto: "Crypto", culture: "Culture", economics: "Economy", finance: "Finance", politics: "Politics", sports: "Sports", weather: "Weather" };
+const usd2 = (n) => `$${Number(n || 0).toFixed(2)}`;
+const signedUsd = (n) => `${n >= 0 ? "+" : "−"}$${Math.abs(n).toFixed(2)}`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function venueSwitch(where, cur) {
+  const to = where === "portfolio" ? { solana: "#/portfolio", polygon: "#/portfolio/polymarket" } : { solana: "#/", polygon: "#/board" };
+  return el("nav", { class: "venue", "aria-label": "Which markets" }, el("a", { href: to.solana, "aria-current": cur === "solana" ? "page" : null, text: "Solana · World" }), el("a", { href: to.polygon, "aria-current": cur === "polygon" ? "page" : null, text: "Polygon · Polymarket" }));
+}
+// The signed-in person's Solana address. Privy restores it a moment after the page opens, so wait a little.
+async function solAddress(ms = 0) {
+  if (user && String(user.id).startsWith("privy:")) { try { await loadPrivy(); } catch { /* sign-in unavailable */ } }
+  const S = window.clueSolana;
+  let a = S && S.address();
+  for (const end = Date.now() + ms; !a && Date.now() < end; a = S.address()) await sleep(300);
+  return a;
+}
+
+function marketRow(m, e) {
+  return el("a", { class: "mk-row", href: `#/m/${encodeURIComponent(m.ticker)}` },
+    el("span", { class: "mk-name", text: m.title || e.title }),
+    el("span", { class: "mk-prices" }, el("b", { class: "yes", text: `Yes ${cents(m.yes)}` }), el("b", { class: "no", text: `No ${cents(m.no)}` })));
+}
+
+async function marketsView(qs, stale) {
+  document.title = "Clue — prediction markets on Solana";
+  const cat = qs.get("c") || "", q = (qs.get("q") || "").trim();
+  const hero = !cat && !q ? el("section", { class: "landing" },
+    el("p", { class: "eyebrow", text: "Prediction markets on Solana" }),
+    el("h1", { text: "Buy Yes or No on what happens next." }),
+    el("p", { class: "lead", text: "Crypto, politics, the economy, sports and more. Research any market, make your call, and follow forecasters who can prove they were right." }),
+    el("div", { class: "landing-actions" }, el("a", { class: "btn primary", href: "#/ask", text: "Research a question" }), el("a", { class: "btn", href: "#/takes", text: "See takes" }), el("a", { class: "btn", href: "#/leaders", text: "Leaderboard" }))) : null;
+  const chips = el("nav", { class: "chips", "aria-label": "Categories" });
+  const drawChips = (cats) => chips.replaceChildren(...[["", "All"], ...cats.map((c) => [c, CAT_LABEL[c] || c[0].toUpperCase() + c.slice(1)])].map(([c, label]) => el("a", { class: "chipb", href: c ? `#/markets?c=${c}` : "#/", "aria-current": c === cat ? "page" : null, text: label })));
+  drawChips(Object.keys(CAT_LABEL));
   const search = el("input", { type: "search", class: "take-search", placeholder: "Search markets", value: q, "aria-label": "Search markets" });
-  search.addEventListener("keydown", (e) => { if (e.key === "Enter") location.hash = `#/takes?q=${encodeURIComponent(search.value.trim())}`; });
-  const loading = el("p", { class: "loading", role: "status", text: "Loading…" });
-  app.replaceChildren(el("h1", { text: "Markets" }), el("p", { class: "muted", text: "Live markets on World. Pick one to make a take." }), search, box, loading);
+  search.addEventListener("keydown", (e) => { if (e.key === "Enter") location.hash = `#/markets?${cat ? `c=${cat}&` : ""}q=${encodeURIComponent(search.value.trim())}`; });
+  const grid = el("div", { class: "mk-grid", "aria-busy": "true" }, Array.from({ length: 6 }, () => el("div", { class: "skeleton" })));
+  const takes = el("section", { class: "mk-takes" });
+  app.replaceChildren(...[venueSwitch("markets", "solana"), hero, el("div", { class: "mk-bar" }, chips, search), grid, takes].filter(Boolean));
+  api("/api/world/categories").then((d) => { if (!stale() && d.categories.length) drawChips(d.categories); }).catch(() => {});
   try {
-    const d = await api(`/api/world/events${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+    const d = await api(`/api/world/events?${cat ? `category=${encodeURIComponent(cat)}&` : ""}${q ? `q=${encodeURIComponent(q)}` : ""}`);
     if (stale()) return;
-    loading.hidden = true;
-    if (!d.events.length) { box.replaceChildren(el("p", { class: "muted", text: "No markets match that." })); return; }
-    box.replaceChildren(...d.events.map((e) => el("section", { class: "card take-ev" },
-      el("h2", { text: e.title }), e.subtitle ? el("p", { class: "muted", text: e.subtitle }) : null,
-      el("div", { class: "take-mk" }, ...e.markets.slice(0, 6).map((m) => el("a", { class: "take-mk-row", href: `#/take?m=${encodeURIComponent(m.ticker)}` },
-        el("span", { text: m.title || e.title }), el("b", { text: `Yes ${cents(m.yes)}` })))))));
-  } catch (e) { if (!stale()) { loading.hidden = true; box.replaceChildren(errBox("Couldn’t load markets", e.message, route)); } }
+    grid.removeAttribute("aria-busy");
+    if (!d.events.length) { grid.replaceChildren(el("div", { class: "card empty" }, el("h2", { text: "No open markets found" }), el("p", { class: "muted", text: "Try another word or category, or ask Clue to research the question." }), el("a", { class: "btn primary", href: `#/ask${q ? `?q=${encodeURIComponent(q)}` : ""}`, text: "Ask Clue" }))); return; }
+    grid.replaceChildren(...d.events.map((e) => el("section", { class: "card mk-card" },
+      el("div", { class: "mk-head" }, e.image ? el("img", { src: e.image, alt: "", width: 40, height: 40, loading: "lazy", onerror: (ev) => ev.currentTarget.remove() }) : null, el("div", null, el("h2", { text: e.title }), e.subtitle ? el("p", { class: "muted small", text: e.subtitle }) : null)),
+      el("div", { class: "mk-rows" }, ...e.markets.slice(0, 4).map((m) => marketRow(m, e))),
+      e.markets.length > 4 ? el("a", { class: "small", href: `#/m/${encodeURIComponent(e.markets[0].ticker)}`, text: `${e.markets.length - 4} more in this event →` }) : null)));
+  } catch (e) { if (!stale()) grid.replaceWith(errBox("Couldn’t load markets", e.message, route)); return; }
+  if (!cat && !q) {
+    try {
+      const t = await api("/api/takes");
+      if (stale() || !t.takes.length) return;
+      takes.replaceChildren(el("div", { class: "feed-head" }, el("h2", { text: "Latest takes" }), el("a", { class: "small", href: "#/takes", text: "All takes →" })), ...t.takes.slice(0, 3).map(takeCard));
+    } catch { /* the board does not depend on takes */ }
+  }
+}
+
+async function marketPageView(ticker, stale) {
+  app.replaceChildren(el("p", { class: "loading", role: "status", text: "Loading…" }));
+  const S = window.clueSolana, crumb = el("a", { class: "crumb", href: "#/", text: "← Markets" });
+  let m;
+  try { m = await S.worldMarket(ticker); if (!m) throw new Error("This market was not found."); }
+  catch (e) { if (!stale()) app.replaceChildren(crumb, errBox("Couldn’t load this market", e.message, route)); return; }
+  if (stale()) return;
+  document.title = `${m.title} — Clue`;
+  const st = { side: "yes", usd: 10, pay: "usdc", busy: false, allowed: true, addr: null, positions: [] };
+  const open = m.status === "active" && m.yes && m.no;
+  const status = el("p", { class: "take-status", role: "status" }), say = (t, bad) => { status.textContent = t || ""; status.classList.toggle("bad", !!bad); };
+  const funds = el("p", { class: "muted small", role: "status" });
+  const geo = el("p", { class: "take-status bad" });
+  const sideBox = el("div", { class: "seg buy-side", role: "group", "aria-label": "Which side to buy" });
+  const amount = el("input", { type: "number", min: "1", step: "1", value: String(st.usd), "aria-label": "Amount in dollars", oninput: () => { st.usd = Number(amount.value); drawBuy(); } });
+  const summary = el("p", { class: "take-stats", "aria-live": "polite" });
+  const buyBtn = el("button", { class: "btn primary", type: "button" });
+  const posBox = el("section", { class: "card pos-card", hidden: true });
+  const resolved = m.result === "yes" || m.result === "no";
+  function drawBuy() {
+    sideBox.replaceChildren(...["yes", "no"].map((k) => el("button", { type: "button", "aria-pressed": String(st.side === k), class: k, text: `${k === "yes" ? "Yes" : "No"} ${cents(m[k])}`, onclick: () => { st.side = k; drawBuy(); } })));
+    const px = m[st.side], pay = S.payoutIfRight(st.usd, px);
+    summary.textContent = pay ? `$${st.usd} buys ${pay.shares.toFixed(2)} shares of ${st.side === "yes" ? "Yes" : "No"}. They pay $${pay.payout.toFixed(2)} if it comes true, nothing if not.` : "";
+    buyBtn.textContent = st.busy ? "Working…" : st.addr ? `Buy ${st.side === "yes" ? "Yes" : "No"} for $${st.usd || 0}` : "Sign in to buy";
+    buyBtn.disabled = st.busy || !st.allowed || !(st.usd >= 1);
+  }
+  buyBtn.addEventListener("click", async () => {
+    if (st.busy) return; st.busy = true; say(""); drawBuy();
+    try {
+      st.addr = await S.connect(); await S.checkFunds(st.pay, st.usd);
+      const r = await S.worldOrder({ market: m, isYes: st.side === "yes", usd: st.usd, pay: st.pay });
+      say("Done. Your order went through."); status.append(" ", el("a", { href: solscanTx(r.signature), target: "_blank", rel: "noopener noreferrer", text: "See it on Solana ↗" }));
+      setTimeout(loadPositions, 4000);
+    } catch (e) { say(mkErr(e), true); }
+    st.busy = false; drawBuy();
+  });
+  async function loadPositions() {
+    if (!st.addr) return;
+    try { st.positions = (await S.positions(st.addr)).filter((p) => p.ticker === m.ticker); } catch { st.positions = []; }
+    if (stale()) return; drawPositions();
+  }
+  function drawPositions() {
+    posBox.hidden = !st.positions.length;
+    posBox.replaceChildren(...(st.positions.length ? [el("h2", { text: "Your position" }), ...st.positions.map((p) => positionBlock(p, { onSold: () => setTimeout(loadPositions, 4000) }))] : []));
+  }
+  const takesBox = el("section", { class: "mk-takes-col" }, el("h2", { text: "Takes on this market" }), el("p", { class: "loading", role: "status", text: "Loading…" }));
+  const head = el("div", { class: "card mk-page" },
+    el("p", { class: "muted small", text: m.eventTitle }), el("h1", { text: m.title }),
+    el("div", { class: "mk-meta" }, el("span", { class: "tag " + (open ? "live" : "ended"), text: resolved ? `Resolved ${m.result.toUpperCase()}` : open ? "Open" : "Closed" }), m.closeTime ? el("span", { text: `Closes ${onDay(m.closeTime * 1000)}` }) : null, m.volume ? el("span", { text: `$${Math.round(m.volume).toLocaleString()} traded` }) : null),
+    open ? el("div", { class: "chance" }, el("b", { text: `${Math.round(m.yes * 100)}% chance` }), el("div", { class: "bar", role: "img", "aria-label": `${Math.round(m.yes * 100)} percent chance of Yes` }, el("i", { style: `width:${Math.round(m.yes * 100)}%` }))) : null,
+    m.rules ? el("details", { class: "muted small" }, el("summary", { text: "How it resolves" }), el("p", { text: m.rules })) : null);
+  const buy = open ? el("section", { class: "card buy-card" }, el("h2", { text: "Buy" }), sideBox,
+    el("label", { class: "take-field" }, el("span", { text: "Amount in dollars" }), amount), el("div", { class: "take-field" }, el("span", { text: "How you pay" }), payPicker(st, drawBuy).box),
+    summary, funds, buyBtn, status, geo,
+    el("div", { class: "take-actions" }, el("a", { class: "btn small", href: `#/take?m=${encodeURIComponent(m.ticker)}`, text: "Make a take on this" }), el("a", { class: "btn small", href: `#/ask?q=${encodeURIComponent(m.title)}`, text: "Research it" }))) : null;
+  app.replaceChildren(crumb, venueSwitch("markets", "solana"), head, el("div", { class: "mk-cols" }, el("div", null, ...kids(buy, posBox)), takesBox));
+  drawBuy();
+  S.access().then((a) => { st.allowed = !!a.allowed; if (!a.allowed) geo.textContent = a.reason === "unknown" ? "We could not confirm your country, so trading is off for this visit." : "Trading is not available in your country. You can still read, research and make takes."; drawBuy(); }).catch(() => {});
+  api(`/api/takes?market=${encodeURIComponent(m.ticker)}`).then((d) => { if (!stale()) takesBox.replaceChildren(el("h2", { text: "Takes on this market" }), ...(d.takes.length ? d.takes.slice(0, 8).map(takeCard) : [el("p", { class: "muted", text: "No takes yet. Be the first to seal one." })])); }).catch(() => { takesBox.remove(); });
+  st.addr = await solAddress(user ? 12000 : 0);
+  if (stale()) return;
+  drawBuy();
+  if (st.addr) {
+    S.balances().then((b) => { funds.textContent = `Your wallet holds $${b.usdc.toFixed(2)} USDC and ${b.sol.toFixed(3)} SOL.`; }).catch(() => {});
+    loadPositions();
+  }
+}
+
+// One position: numbers, Sell, Share.
+function positionBlock(p, { onSold } = {}) {
+  const S = window.clueSolana, st = { busy: false };
+  const gain = p.pnl === null ? null : p.pnl;
+  const msg = el("p", { class: "take-status", role: "status" }), share = el("div", { class: "share-panel" });
+  const amount = el("input", { type: "number", min: "0.01", step: "0.01", max: String(p.shares), value: String(Math.floor(p.shares * 100) / 100), "aria-label": "Shares to sell" });
+  const sell = el("button", { class: "btn", type: "button", text: "Sell" });
+  sell.addEventListener("click", async () => {
+    if (st.busy) return; st.busy = true; sell.disabled = true; msg.classList.remove("bad"); msg.textContent = "";
+    try {
+      await S.connect();
+      const r = await S.worldSell({ position: p, shares: Number(amount.value) });
+      msg.textContent = "Sold. The money is in your wallet as USDC."; msg.append(" ", el("a", { href: solscanTx(r.signature), target: "_blank", rel: "noopener noreferrer", text: "See it on Solana ↗" }));
+      if (onSold) onSold();
+    } catch (e) { msg.classList.add("bad"); msg.textContent = mkErr(e); }
+    st.busy = false; sell.disabled = false;
+  });
+  const data = { kind: "open", question: p.question || p.title, side: p.side === "yes" ? "Yes" : "No", entry: p.entry, shares: p.shares, paid: p.paid, now: p.mark, path: `/#/m/${encodeURIComponent(p.ticker)}` };
+  return el("div", { class: "pos" },
+    el("div", { class: "pos-top" }, el("a", { class: "pos-title", href: `#/m/${encodeURIComponent(p.ticker)}`, text: p.title || p.question }), el("span", { class: `side ${p.side}`, text: p.side === "yes" ? "Yes" : "No" })),
+    el("div", { class: "pos-nums" },
+      el("span", null, el("small", { class: "muted", text: "Shares" }), el("b", { text: p.shares.toFixed(2) })),
+      el("span", null, el("small", { class: "muted", text: "Bought at" }), el("b", { text: p.entry ? cents(p.entry) : "—" })),
+      el("span", null, el("small", { class: "muted", text: "Now" }), el("b", { text: p.mark ? cents(p.mark) : "—" })),
+      el("span", null, el("small", { class: "muted", text: "Worth" }), el("b", { text: p.value === null ? "—" : usd2(p.value) })),
+      el("span", { class: gain === null ? "" : gain >= 0 ? "pos-up" : "pos-down" }, el("small", { class: "muted", text: "Profit" }), el("b", { text: gain === null ? "—" : signedUsd(gain) }))),
+    el("div", { class: "pos-actions" }, el("label", { class: "pos-sell" }, el("span", { class: "muted small", text: "Shares to sell" }), amount), sell,
+      el("button", { class: "btn small", type: "button", text: "Share", onclick: () => openShare(data, share) })),
+    msg, share);
+}
+
+async function worldPortfolioView(stale) {
+  document.title = "Portfolio — Clue";
+  if (!user) {
+    app.replaceChildren(venueSwitch("portfolio", "solana"), el("div", { class: "card empty" }, el("h2", { text: "Your portfolio" }), el("p", { class: "muted", text: "Sign in to see what you hold and how it is doing." }), el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: openAccountDialog })));
+    document.addEventListener("clue:account", () => { if (location.hash.startsWith("#/portfolio")) route(); }, { once: true });
+    return;
+  }
+  app.replaceChildren(venueSwitch("portfolio", "solana"), el("p", { class: "loading", role: "status", text: "Opening your portfolio…" }));
+  const S = window.clueSolana, addr = await solAddress(15000);
+  if (stale()) return;
+  if (!addr) { app.replaceChildren(venueSwitch("portfolio", "solana"), el("div", { class: "card empty" }, el("h2", { text: "Your portfolio" }), el("p", { class: "muted", text: "Sign in with email, Google, Phantom or Solflare to see your Solana positions." }), el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: () => S.connect().then(route).catch(() => {}) }))); return; }
+  const box = el("div", { class: "pf-world" });
+  const wallet = el("div", { class: "card copy-card" }, el("small", { class: "muted", text: "Your Solana wallet. Send SOL or USDC here to trade." }), el("code", { class: "addr", text: addr }), el("button", { class: "btn small", type: "button", text: "Copy", onclick: async (ev) => { try { await navigator.clipboard.writeText(addr); ev.currentTarget.textContent = "Copied"; } catch { /* clipboard blocked */ } } }));
+  app.replaceChildren(venueSwitch("portfolio", "solana"), el("h1", { text: "Portfolio" }), wallet, box);
+  let positions = [];
+  try { positions = await S.positions(addr); } catch (e) { if (!stale()) box.replaceChildren(errBox("Couldn’t load your positions", e.message, route)); return; }
+  if (stale()) return;
+  const value = positions.reduce((n, p) => n + (p.value || 0), 0), paid = positions.reduce((n, p) => n + (p.paid || 0), 0), pnl = positions.reduce((n, p) => n + (p.pnl || 0), 0);
+  const stat = (label, v, tone = "") => el("div", { class: `card pf-stat ${tone}` }, el("small", { class: "muted", text: label }), el("b", { class: "num", text: v }));
+  const bal = el("div", { class: "pf-summary" }, stat("In positions", usd2(value), "big"), stat("Paid", usd2(paid)), stat("Open profit", signedUsd(pnl), pnl > 0 ? "pos" : pnl < 0 ? "neg" : ""));
+  S.balances().then((b) => { if (!stale()) bal.append(stat("USDC", usd2(b.usdc)), stat("SOL", b.sol.toFixed(3))); }).catch(() => {});
+  if (!positions.length) { box.replaceChildren(bal, el("div", { class: "card empty" }, el("p", { class: "muted", text: "No open positions yet. Buy Yes or No on any market and it shows up here." }), el("a", { class: "btn primary", href: "#/", text: "Browse markets" }))); return; }
+  box.replaceChildren(bal, el("div", { class: "card pos-list" }, ...positions.map((p) => positionBlock(p, { onSold: () => setTimeout(route, 4500) }))));
 }
 
 async function takeView(qs, stale) {
@@ -702,8 +869,13 @@ async function takePageView(id, stale) {
       el("div", { class: "take-item-top" }, el("a", { class: "who", href: `#/f/${r.owner}`, text: shortAddr(r.owner) }), standingBadge(s), el("span", { class: "muted small", text: `${d.authorTakes} take${d.authorTakes === 1 ? "" : "s"}` }), followButton(r.owner)),
       el("blockquote", { class: "take-quote", text: `“${r.text}”` }),
       el("div", { class: "take-item-meta" }, el("span", { class: `side ${r.side}`, text: `${r.side === "yes" ? "Yes" : "No"} at ${r.priceCents}¢` }), el("span", { text: `${r.confidence}% sure` }), live ? el("span", { class: "muted", text: `now ${cents(live)}` }) : null),
-      mk ? el("p", { class: "muted" }, "On ", el("a", { href: `#/take?m=${encodeURIComponent(r.marketId)}`, text: mk.title })) : null,
+      mk ? el("p", { class: "muted" }, "On ", el("a", { href: `#/m/${encodeURIComponent(r.marketId)}`, text: mk.title })) : null,
       el("p", { class: "verdict", text: verdict }), sourceLinks(r.sources),
+      el("div", { class: "take-actions" }, el("button", { class: "btn small", type: "button", text: "Share on X", onclick: () => {
+        const link = `https://www.oncluemarket.xyz/#/t/${id}`;
+        const words = `My take, sealed on Solana before the result: “${r.text.slice(0, 160)}” (${r.side === "yes" ? "Yes" : "No"} at ${r.priceCents}¢, ${r.confidence}% sure)`;
+        window.open(`https://x.com/intent/tweet?text=${encodeURIComponent(words)}&url=${encodeURIComponent(link)}`, "_blank", "noopener");
+      } }), el("button", { class: "btn small", type: "button", text: "Copy link", onclick: async (ev) => { try { await navigator.clipboard.writeText(`https://www.oncluemarket.xyz/#/t/${id}`); ev.currentTarget.textContent = "Copied"; } catch { /* clipboard blocked */ } } })),
       el("div", { class: "seal" }, el("b", { text: "Sealed on Solana" }), el("span", { class: "muted small", text: `${onDay(d.take.sealedAt || d.take.createdAt)}, before the result. This text cannot be changed without breaking the seal.` }), el("a", { class: "small", href: solscanTx(d.take.signature), target: "_blank", rel: "noopener noreferrer", text: "Check the transaction on Solscan ↗" })),
       s.status === "open" ? el("label", { class: "take-field" }, el("span", { text: "Amount in dollars" }), stake) : null, s.status === "open" ? el("div", { class: "take-field" }, el("span", { text: "How you pay" }), payPicker(st).box) : null, actions, status),
     el("section", { class: "card thread-card" }, el("h2", { text: "Replies" }), list, cbox, post, cstatus));
@@ -1565,7 +1737,7 @@ async function openShare(data, into) {
   into.replaceChildren(el("p", { class: "muted small", text: "Making your card…" }));
   let blob, post, imgUrl;
   const home = /^(localhost|127\.|\[::1\])/.test(location.hostname) ? location.origin : "https://www.oncluemarket.xyz";   // shared links always point at the real site
-  const url = data.eventSlug ? `${home}/#/event/${encodeURIComponent(data.eventSlug)}` : `${home}${location.pathname}${location.hash}`;
+  const url = data.path ? `${home}${data.path}` : data.eventSlug ? `${home}/#/event/${encodeURIComponent(data.eventSlug)}` : `${home}${location.pathname}${location.hash}`;
   try {
     await loadCard();
     blob = await window.ClueCard.toBlob({ ...data, url });

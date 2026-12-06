@@ -144,6 +144,28 @@ window.clueSolana = {
     return b;
   },
   /** Several orders, one wallet approval. Each is still its own transaction, signed in the person's wallet. */
+  /** The connected wallet's address, or null. Never opens a prompt. */
+  address() { const p = provider(); return p && p.publicKey ? String(p.publicKey) : null; },
+  /** Open positions on World for a wallet. */
+  async positions(address) { return (await own(`/api/world/positions?wallet=${encodeURIComponent(address)}`)).positions; },
+  /** Sell outcome tokens back for USDC. World needs a buyer on the other side; if there is none it says so. */
+  async worldSell({ position, shares }) {
+    const p = provider();
+    if (!p) throw new Error('Sign in to continue.');
+    const all = Number(shares) >= position.shares - 1e-9;
+    const base = all ? Math.floor(position.shares * 1e6) : Math.floor(Number(shares) * 1e6);
+    if (!(base > 0)) throw new Error('Enter how many shares to sell.');
+    const q = new URLSearchParams({ inputMint: position.mint, outputMint: USDC, amount: String(base), userPublicKey: String(p.publicKey) });
+    let o;
+    try { o = await own(`/api/world/order?${q}`); }
+    catch (e) { if (/route|liquid|bid/i.test(e.message)) throw new Error('Nobody is buying this side right now, so it cannot be sold. Try again later, or sell fewer shares.'); throw e; }
+    if (!o.transaction) throw new Error('World did not return an order.');
+    const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(o.transaction), (c) => c.charCodeAt(0)));
+    const signed = await p.signTransaction(tx);
+    const sent = await own('/api/world/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transaction: b64(signed.serialize()) }) });
+    await confirmed(conn(), sent.signature);
+    return { signature: sent.signature, received: o.outAmount ? Number(o.outAmount) / 1e6 : null };
+  },
   async worldOrders(items, pay = 'usdc') {
     const p = provider();
     if (!p) throw new Error('Sign in to continue.');
