@@ -86,6 +86,14 @@ export async function worldRoute(req, res, url, { json, getBody }, env = process
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
   try {
     if (req.method === 'GET' && url.pathname === '/api/world/access') { json(res, 200, { allowed: acc.allowed, country: acc.country, reason: acc.reason }); return true; }
+    if (req.method === 'GET' && url.pathname === '/api/world/solprice') {
+      const hit = cache.get('solprice');
+      if (hit && Date.now() - hit.t < 30000) { json(res, 200, { usd: hit.v }); return true; }
+      const r = await fetch(`https://lite-api.jup.ag/price/v3?ids=${SOL_MINT}`, { signal: AbortSignal.timeout(8000) });
+      const usd = Number(((await r.json().catch(() => ({})))[SOL_MINT] || {}).usdPrice);
+      if (!(usd > 1)) { json(res, 502, { error: 'Could not read the SOL price. Pay with USDC or try again.' }); return true; }
+      cache.set('solprice', { t: Date.now(), v: usd }); json(res, 200, { usd }); return true;
+    }
     if (req.method === 'GET' && url.pathname === '/api/world/events') {
       const p = new URLSearchParams({ limit: '40', withNestedMarkets: 'true', status: 'active' });
       const cat = url.searchParams.get('category') || '';

@@ -118,7 +118,11 @@ The leaderboard idea needed one verified human per ranked account. World ID woul
 | Wallet balance and what to do when USDC is short | **Built.** Shows USDC and SOL after connecting, and a plain message with the wallet address when USDC is too low. No in-app card purchase; it points to Solflare's own buy |
 | New home, navigation and wording without NEAR branding | **Done.** NEAR AI Cloud stays as a credit because the research runs on it. NEAR Intents and the NEAR sign-in are gone from the UI |
 | Add funds sheet | Not started. With World it is mostly "pay with any token" plus a hand-off link |
-| Live API | **Back.** Served by Vercel on `www.oncluemarket.xyz`. Research, sign-in and the portfolio are **not yet tested** (they need a signed-in session) |
+| Live API | **Back.** Served by Vercel on `www.oncluemarket.xyz` |
+| Email sign-in on the live site | **Verified Dec 6.** Privy emailed a code, the code signed in, the profile icon and a made-for-you wallet (an Ethereum address, so it cannot sign Solana takes) appeared |
+| Research on the live site | **Verified Dec 6.** One question returned a sourced answer with 13 links, for and against |
+| Pay with SOL | **Built.** World accepts SOL as the paying token. The page prices the dollar amount in SOL (Jupiter price, 1% buffer). A SOL-paid quote was built from World's live API. Not signed or sent |
+| Pay by card | **Not built.** Needs an on-ramp account (MoonPay, Transak, Ramp or Stripe) and its key; the widget can then open with the wallet address filled in |
 | Main site pointed at the Vercel server | **Done** (PR 98 merged, Neon connected, env vars set) |
 
 ## Open items
