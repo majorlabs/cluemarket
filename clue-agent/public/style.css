@@ -1134,3 +1134,8 @@ a.who:hover{border-color:var(--brand)}
 .send-review{font-weight:600;word-break:break-all;margin:0}
 .send-card .actions{display:flex;gap:8px;flex-wrap:wrap}
 .pf-tools{display:grid;gap:10px}
+
+/* Long market names must wrap inside the card, never widen the page on a phone */
+.mk-card,.mk-head>div,.mk-row>*{min-width:0}
+.mk-card h2,.mk-card p,.mk-row>span:first-child{overflow-wrap:anywhere}
+.mk-prices{flex:none}
