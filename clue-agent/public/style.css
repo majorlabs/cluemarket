@@ -1118,3 +1118,8 @@ a.who:hover{border-color:var(--brand)}
   .mk-card>a.small,.mk-card a.small{display:inline-block;padding:11px 0}
   .who,.feed-head a.small{display:inline-block;padding:8px 6px}
 }
+
+/* The headline number on the portfolio page: dark card, light text, in every theme. */
+.pf-world .pf-summary .pf-stat.big{background:radial-gradient(120% 120% at 100% 0%,rgba(255,106,45,.25),transparent 55%),linear-gradient(160deg,#13232d,#0b151b);color:#f6f1e7;border-color:rgba(255,255,255,.08)}
+.pf-world .pf-summary .pf-stat.big b{color:#f6f1e7}
+.pf-world .pf-summary .pf-stat.big small{color:rgba(246,241,231,.72)}

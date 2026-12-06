@@ -3,19 +3,18 @@
 // chooses Privy sign-in, so it does not slow the normal page.
 import React, { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { PrivyProvider, usePrivy, useLogin, useWallets } from '@privy-io/react-auth';
+import { PrivyProvider, usePrivy, useLogin } from '@privy-io/react-auth';
 import { toSolanaWalletConnectors, useWallets as useSolanaWallets, useSignTransaction, useSignMessage } from '@privy-io/react-auth/solana';
 
 const state = { api: null, waiting: null };
 
 function Bridge() {
   const { ready, authenticated, logout, getAccessToken } = usePrivy();
-  const { wallets } = useWallets();
   const { wallets: solWallets } = useSolanaWallets();
   const { signTransaction } = useSignTransaction();
   const { signMessage } = useSignMessage();
   const ref = useRef({});
-  ref.current = { ready, authenticated, logout, getAccessToken, wallets };
+  ref.current = { ready, authenticated, logout, getAccessToken };
   // The person's Solana wallet: the one Privy made for an email or Google sign-in, else the one they connected (Phantom, Solflare, ...).
   const sol = solWallets.find((x) => x.standardWallet && x.standardWallet.name === 'Privy') || solWallets[0] || null;
   const solRef = useRef(null);
@@ -65,17 +64,6 @@ function Bridge() {
       },
       async logout() { if (ref.current.authenticated) await ref.current.logout(); },
       authenticated: () => ref.current.authenticated,
-      // The user's own wallet (the one made for them, else one they connected), as a standard provider that signs.
-      async wallet() {
-        // After a page reload Privy restores the sign-in first and connects the wallet a moment later, so wait for it.
-        const pick = () => ref.current.wallets.find((x) => x.walletClientType === 'privy') || ref.current.wallets[0];
-        const end = Date.now() + 15000;
-        while (!pick() && Date.now() < end) await new Promise((r) => setTimeout(r, 200));
-        const w = pick();
-        if (!w) throw new Error('Your wallet is still loading. Wait a few seconds and try again.');
-        try { await w.switchChain(137); } catch { /* signing does not depend on it */ }
-        return { provider: await w.getEthereumProvider(), address: w.address };
-      },
     };
   }, [login]);
   return null;
@@ -90,9 +78,9 @@ export function mount(appId) {
       appId={appId}
       config={{
         loginMethods: ['email', 'google', 'wallet'],
-        appearance: { theme: 'dark', accentColor: '#ff6a2d', logo: '/assets/clue-mark-on-dark.svg', showWalletLoginFirst: false, walletChainType: 'ethereum-and-solana' },
+        appearance: { theme: 'dark', accentColor: '#ff6a2d', logo: '/assets/clue-mark-on-dark.svg', showWalletLoginFirst: false, walletChainType: 'solana-only', walletList: ['phantom', 'solflare', 'jupiter', 'backpack', 'detected_solana_wallets', 'wallet_connect_qr_solana'] },
         // People who sign in with just an email get a wallet made for them. Anyone who already has one is left alone.
-        embeddedWallets: { ethereum: { createOnLogin: 'users-without-wallets' }, solana: { createOnLogin: 'users-without-wallets' } },
+        embeddedWallets: { ethereum: { createOnLogin: 'off' }, solana: { createOnLogin: 'users-without-wallets' } },
         // Phantom, Solflare and other Solana wallets through Privy's own connectors.
         externalWallets: { solana: { connectors: toSolanaWalletConnectors() } },
       }}
@@ -113,11 +101,4 @@ window.cluePrivy = {
     return state.api.login();
   },
   async logout() { if (state.api) await state.api.logout(); },
-  // Waits for Privy to restore the person's sign-in, then returns their wallet. Used when setting up trading.
-  async provider() {
-    const until = (test, ms) => new Promise((resolve) => { const end = Date.now() + ms; const tick = () => (test() || Date.now() > end ? resolve(test()) : setTimeout(tick, 150)); tick(); });
-    if (!(await until(() => state.api && state.api.ready(), 25000))) throw new Error('Privy is taking too long to start. Check your connection and try again.');
-    if (!(await until(() => state.api.authenticated(), 8000))) throw new Error('Sign in again to set up trading.');
-    return state.api.wallet();
-  },
 };
