@@ -19,7 +19,7 @@ Prediction markets put a price on questions like "Will Apple be the largest comp
 | **Markets** | Live World prediction markets by category, with search, prices as chances, a price chart (1 day to 3 months) and the live buy and sell prices with how many shares are on offer. |
 | **Buy and sell** | Buy Yes or No paying with USDC or SOL. Sell all or part of a position back to USDC at any time before the market ends, with an estimate of what you will get. Every order is signed in your own wallet. |
 | **Wallets** | Sign in with email or Google and Clue makes a Solana wallet for you through Privy. Or connect Phantom or Solflare. |
-| **Portfolio** | Your positions with value, profit or loss, wallet address and balances. |
+| **Portfolio** | Your positions with value, profit or loss, wallet address and balances. **Send** moves SOL or USDC out to any Solana address (review, then confirm), and a Clue-made wallet can export its private key. |
 | **Takes** | A short opinion on one market with how sure you are, sealed on Solana from your own wallet before the result. Each take has its own page, replies and a seal anyone can check. |
 | **Leaderboard** | Wallets ranked by how often their sealed takes came true. Follow the ones you trust, or back all of their open takes with one approval. |
 | **Research and Journal** | Ask any question and get a short answer with linked sources. Save your own call and see how it compares with the market until it resolves. |

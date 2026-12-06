@@ -629,6 +629,49 @@ function positionBlock(p, { onSold } = {}) {
     est, msg, share);
 }
 
+// Sends SOL or USDC out of the wallet, in two steps: fill it in, then read it back and confirm. The wallet signs it.
+function sendCard(S, addr, getBalances) {
+  const st = { token: "usdc", step: "form", busy: false };
+  const to = el("input", { type: "text", autocomplete: "off", spellcheck: "false", placeholder: "Solana address to send to", "aria-label": "Send to address" });
+  const amt = el("input", { type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "0.00", "aria-label": "Amount to send" });
+  const note = el("p", { class: "status", role: "status" });
+  const box = el("section", { class: "card send-card" });
+  const say = (t, err) => { note.textContent = t || ""; note.className = "status" + (err ? " err" : t ? " ok" : ""); };
+  const fail = (e) => say(mkErr(e), true);
+  const draw = () => {
+    if (st.step === "done") return;
+    const tok = el("div", { class: "seg", role: "group", "aria-label": "Token" }, ...[["usdc", "USDC"], ["sol", "SOL"]].map(([k, t]) => el("button", { type: "button", "aria-pressed": String(st.token === k), text: t, disabled: st.busy || st.step === "confirm", onclick: () => { st.token = k; draw(); } })));
+    const max = el("button", { class: "btn small", type: "button", text: "Max", disabled: st.busy || st.step === "confirm", onclick: async () => { try { const b = await getBalances(); amt.value = S.maxSend(st.token, st.token === "sol" ? b.sol : b.usdc); } catch (e) { fail(e); } } });
+    to.disabled = amt.disabled = st.busy || st.step === "confirm";
+    const confirming = st.step === "confirm";
+    box.replaceChildren(
+      el("h2", { text: "Send" }), el("p", { class: "muted small", text: "Move SOL or USDC out of this wallet to any Solana address. Check the address: a transfer cannot be undone." }),
+      el("label", { class: "take-field" }, el("span", { text: "To" }), to),
+      el("div", { class: "take-field" }, el("span", { text: "Token" }), tok),
+      el("label", { class: "take-field" }, el("span", { text: "Amount" }), el("div", { class: "send-amt" }, amt, max)),
+      confirming ? el("p", { class: "send-review", text: `Send ${amt.value.trim()} ${st.token === "sol" ? "SOL" : "USDC"} to ${to.value.trim()}? It cannot be undone.` }) : null,
+      el("div", { class: "actions" },
+        confirming ? el("button", { class: "btn", type: "button", text: "Back", disabled: st.busy, onclick: () => { st.step = "form"; say(""); draw(); } }) : null,
+        el("button", { class: "btn primary", type: "button", disabled: st.busy, text: st.busy ? "Sending…" : confirming ? "Confirm and send" : "Review", onclick: confirming ? go : review })),
+      note);
+  };
+  const review = async () => {
+    say("");
+    try { const b = await getBalances(); S.checkSend({ to: to.value, token: st.token, amount: amt.value, from: addr, balance: st.token === "sol" ? b.sol : b.usdc }); st.step = "confirm"; draw(); } catch (e) { fail(e); }
+  };
+  const go = async () => {
+    st.busy = true; say("Approve it in your wallet…"); draw();
+    try {
+      const r = await S.send({ to: to.value, token: st.token, amount: amt.value });
+      st.step = "done"; st.busy = false;
+      box.replaceChildren(el("h2", { text: "Sent" }), el("p", { class: "muted", text: "Your transfer went through." }), el("a", { class: "btn", href: solscanTx(r.signature), target: "_blank", rel: "noopener noreferrer", text: "See it on Solana ↗" }), el("button", { class: "btn", type: "button", text: "Send another", onclick: () => { st.step = "form"; to.value = amt.value = ""; say(""); draw(); } }));
+      setTimeout(route, 4000);
+    } catch (e) { st.busy = false; st.step = "form"; draw(); fail(e); }
+  };
+  draw();
+  return box;
+}
+
 async function worldPortfolioView(stale) {
   document.title = "Portfolio — Clue";
   if (!user) {
@@ -642,6 +685,9 @@ async function worldPortfolioView(stale) {
   if (!addr) { app.replaceChildren(el("div", { class: "card empty" }, el("h2", { text: "Your portfolio" }), el("p", { class: "muted", text: "Sign in with email, Google, Phantom or Solflare to see your Solana positions." }), el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: () => S.connect().then(route).catch(() => {}) }))); return; }
   const box = el("div", { class: "pf-world" });
   const wallet = el("div", { class: "card copy-card" }, el("small", { class: "muted", text: "Your Solana wallet. Send SOL or USDC here to trade. Need USDC? Buy it with a card in Solflare. Paying by card in Clue is coming soon." }), el("code", { class: "addr", text: addr }), el("button", { class: "btn small", type: "button", text: "Copy", onclick: async (ev) => { try { await navigator.clipboard.writeText(addr); ev.currentTarget.textContent = "Copied"; } catch { /* clipboard blocked */ } } }));
+  const mine = () => S.balances();
+  const keyBtn = myWallet && myWallet.madeForYou ? el("button", { class: "btn small", type: "button", text: "Export private key", onclick: async (ev) => { const b = ev.currentTarget; b.disabled = true; try { await window.cluePrivy.exportKey(); } catch (e) { b.textContent = mkErr(e); } b.disabled = false; } }) : null;
+  const tools = el("div", { class: "pf-tools" }, sendCard(S, addr, mine), keyBtn ? el("p", { class: "muted small" }, "Your Clue wallet is yours. ", keyBtn, " to keep a copy or open it in Phantom or Solflare.") : null);
   app.replaceChildren(el("h1", { text: "Portfolio" }), wallet, box);
   let positions = [];
   try { positions = await S.positions(addr); } catch (e) { if (!stale()) box.replaceChildren(errBox("Couldn’t load your positions", e.message, route)); return; }
@@ -650,7 +696,7 @@ async function worldPortfolioView(stale) {
   const stat = (label, v, tone = "") => el("div", { class: `card pf-stat ${tone}` }, el("small", { class: "muted", text: label }), el("b", { class: "num", text: v }));
   const bal = el("div", { class: "pf-summary" }, stat("In positions", usd2(value), "big"), stat("Paid", usd2(paid)), stat("Open profit", signedUsd(pnl), pnl > 0 ? "pos" : pnl < 0 ? "neg" : ""));
   S.balances().then((b) => { if (!stale()) bal.append(stat("USDC", usd2(b.usdc)), stat("SOL", b.sol.toFixed(3))); }).catch(() => {});
-  if (!positions.length) { box.replaceChildren(bal, el("div", { class: "card empty" }, el("p", { class: "muted", text: "No open positions yet. Buy Yes or No on any market and it shows up here." }), el("a", { class: "btn primary", href: "#/", text: "Browse markets" }))); return; }
+  if (!positions.length) { box.replaceChildren(bal, tools, el("div", { class: "card empty" }, el("p", { class: "muted", text: "No open positions yet. Buy Yes or No on any market and it shows up here." }), el("a", { class: "btn primary", href: "#/", text: "Browse markets" }))); return; }
   box.replaceChildren(bal, el("div", { class: "card pos-list" }, ...positions.map((p) => positionBlock(p, { onSold: () => setTimeout(route, 4500) }))));
 }
 

@@ -4,7 +4,7 @@
 import React, { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PrivyProvider, usePrivy, useLogin } from '@privy-io/react-auth';
-import { toSolanaWalletConnectors, useWallets as useSolanaWallets, useSignTransaction, useSignMessage } from '@privy-io/react-auth/solana';
+import { toSolanaWalletConnectors, useWallets as useSolanaWallets, useSignTransaction, useSignMessage, useExportWallet } from '@privy-io/react-auth/solana';
 
 const state = { api: null, waiting: null };
 
@@ -13,12 +13,13 @@ function Bridge() {
   const { wallets: solWallets } = useSolanaWallets();
   const { signTransaction } = useSignTransaction();
   const { signMessage } = useSignMessage();
+  const { exportWallet } = useExportWallet();
   const ref = useRef({});
   ref.current = { ready, authenticated, logout, getAccessToken };
   // The person's Solana wallet: the one Privy made for an email or Google sign-in, else the one they connected (Phantom, Solflare, ...).
   const sol = solWallets.find((x) => x.standardWallet && x.standardWallet.name === 'Privy') || solWallets[0] || null;
   const solRef = useRef(null);
-  solRef.current = { sol, signTransaction, signMessage };
+  solRef.current = { sol, signTransaction, signMessage, exportWallet };
   useEffect(() => {
     if (!sol || !authenticated) { window.cluePrivySolana = null; return; }
     const address = sol.address;
@@ -64,6 +65,12 @@ function Bridge() {
       },
       async logout() { if (ref.current.authenticated) await ref.current.logout(); },
       authenticated: () => ref.current.authenticated,
+      // Shows the person the private key of the wallet Privy made for them, in Privy's own window, so they can keep it or import it elsewhere.
+      async exportKey() {
+        const { sol: w, exportWallet: exp } = solRef.current;
+        if (!w || !(w.standardWallet && w.standardWallet.name === 'Privy')) throw new Error('Only a wallet made by Clue can be exported. Your own wallet app already holds its keys.');
+        await exp({ address: w.address });
+      },
     };
   }, [login]);
   return null;
@@ -101,4 +108,10 @@ window.cluePrivy = {
     return state.api.login();
   },
   async logout() { if (state.api) await state.api.logout(); },
+  async exportKey() {
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline && !(state.api && state.api.ready() && window.cluePrivySolana)) await new Promise((r) => setTimeout(r, 150));
+    if (!state.api) throw new Error('Wallet is still loading. Try again in a moment.');
+    return state.api.exportKey();
+  },
 };
