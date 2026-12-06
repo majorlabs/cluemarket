@@ -110,8 +110,10 @@ The leaderboard idea needed one verified human per ranked account. World ID woul
 | World server routes (`/api/world/events`, `market`, `order`, `send`, `access`) with the country check (`clue-agent/world.mjs`) | **Built and tested** (7 unit tests, full suite passes). A real unsigned $5 order was built from World's API (USDC to YES tokens). Not signed or sent |
 | Real seal on mainnet | **Not done.** Needs a Solflare wallet with a little SOL |
 | Real order | **Not done.** Needs a funded wallet and the owner's approval |
-| Take page and share link | Not started. Needs server storage |
-| Thread, leaderboard, baskets | Not started |
+| Take page and share link (`#/t/<id>`), saved in Neon | **Built.** The server reads the seal off Solana before saving. Tested with a fake RPC and a tampered take (refused). Not tested with a real seal |
+| Replies, leaderboard, forecaster pages | **Built.** Replies are signed with the wallet (verified server-side, unit tested). Leaderboard ranks resolved takes by hit rate. Not tested with a real wallet |
+| Baskets | **Not built.** Cut for time unless there is room after the real-wallet test |
+| New home, navigation and wording without NEAR branding | **Done.** NEAR AI Cloud stays as a credit because the research runs on it. NEAR Intents and the NEAR sign-in are gone from the UI |
 | Add funds sheet | Not started. With World it is mostly "pay with any token" plus a hand-off link |
 | Live API | **Back.** Served by Vercel on `www.oncluemarket.xyz`. Research, sign-in and the portfolio are **not yet tested** (they need a signed-in session) |
 | Main site pointed at the Vercel server | **Done** (PR 98 merged, Neon connected, env vars set) |
@@ -130,8 +132,8 @@ The leaderboard idea needed one verified human per ranked account. World ID woul
 1. Server back up on the main site. Done.
 2. Take composer. Built, PR 99.
 3. World path: markets, order and send routes, country check, composer. **Built.** Waiting on a real signed order from a funded wallet.
-4. Take page and share link (needs the takes table in Neon).
-5. Thread, leaderboard, baskets, builder fee.
+4. Take page and share link. **Built.**
+5. Replies and leaderboard **built**. Baskets and the builder fee still open.
 6. Video, README "What's new", submission after the owner confirms.
 
 ## What is new, for the submission text

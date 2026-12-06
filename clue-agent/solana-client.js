@@ -15,6 +15,10 @@ const jup = async (path, init) => {
   return j;
 };
 
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const b58 = (bytes) => { let n = 0n; for (const b of bytes) n = n * 256n + BigInt(b); let s = ''; while (n > 0n) { s = B58[Number(n % 58n)] + s; n /= 58n; } for (const b of bytes) { if (b === 0) s = '1' + s; else break; } return s; };
+const cleanComment = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
+const sha256hex = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const b64 = (bytes) => { let s = ''; bytes.forEach((b) => { s += String.fromCharCode(b); }); return btoa(s); };
 const own = async (path, init) => {
@@ -100,6 +104,20 @@ window.clueSolana = {
     const sent = await own('/api/world/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transaction: b64(signed.serialize()) }) });
     await confirmed(conn(), sent.signature);
     return { signature: sent.signature };
+  },
+  /** Saves a sealed take. The server reads the seal off Solana before it keeps anything. */
+  saveTake: ({ record, signature }) => own('/api/takes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ record, signature }) }),
+  /** A reply, signed in the person's wallet so the name on it is a wallet that proved it. */
+  async comment(takeId, text) {
+    const p = provider();
+    if (!p) throw new Error('Install Solflare to continue.');
+    if (!p.publicKey) await p.connect();
+    const clean = cleanComment(text);
+    if (clean.length < 2) throw new Error('Write a reply first.');
+    const msg = `clue:comment:1:${takeId}:${await sha256hex(clean)}`;
+    const out = await p.signMessage(new TextEncoder().encode(msg), 'utf8');
+    const sig = out && out.signature ? out.signature : out;
+    return own(`/api/takes/${encodeURIComponent(takeId)}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: clean, owner: String(p.publicKey), signature: b58(sig) }) });
   },
   async orderStatus(orderPubkey) { return jup(`/orders/status/${encodeURIComponent(orderPubkey)}`); },
 };

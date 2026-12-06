@@ -30,7 +30,7 @@ export function normalizeMarket(m, event) {
   return {
     ticker: m.ticker, eventTicker: m.eventTicker, title: m.title || '', eventTitle: (event && event.title) || '', status: m.status,
     yes: px(m.yesAsk), no: px(m.noAsk), yesMint: acct.yesMint || null, noMint: acct.noMint || null,
-    closeTime: num(m.closeTime), volume: num(m.volume) || 0, rules: m.rulesPrimary && m.rulesPrimary.template ? fillRules(m.rulesPrimary) : '',
+    closeTime: num(m.closeTime), result: String(m.result || '').toLowerCase(), volume: num(m.volume) || 0, rules: m.rulesPrimary && m.rulesPrimary.template ? fillRules(m.rulesPrimary) : '',
   };
 }
 function fillRules(r) { return String(r.template).replace(/\{(\w+)\}/g, (_, k) => (r.tokens && r.tokens[k] ? String(r.tokens[k].value) : '')); }
@@ -70,6 +70,12 @@ async function meta(path, env, ttl = 15000) {
   if (!r.ok) { const e = new Error('World could not load that.'); e.status = r.status === 404 ? 404 : 502; throw e; }
   cache.set(path, { t: Date.now(), v });
   return v;
+}
+
+/** One market by ticker, for take pages and the leaderboard. Cached for a minute. */
+export async function marketByTicker(ticker, env = process.env) {
+  if (!env.WORLD_API_KEY || !TICKER.test(String(ticker))) return null;
+  return normalizeMarket(await meta(`/api/v1/market/${encodeURIComponent(ticker)}`, env, 60000), null);
 }
 
 /** Handles /api/world/*. Returns true when it answered. */
