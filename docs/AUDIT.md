@@ -11,7 +11,7 @@ This is the record of the audit of the Solana build: what was run, what it found
 | Code weaknesses | Semgrep with the JavaScript, Node.js, secrets and OWASP Top Ten rule sets (114 rules on the app's own code) | 6 findings. All dealt with, see below. |
 | Style and security lint | ESLint with `eslint-plugin-security` | Clean. 3 older errors fixed. |
 | Failure testing | A script that starts the server with one dependency broken at a time and sends 19 requests, including garbage bodies, a 300 KB body and path-traversal attempts | 7 scenarios, 0 crashes, no stack traces in answers, no 5xx other than 502 and 503. |
-| Regression tests | `node --test` | 204 tests, 203 pass, 1 skipped by design. |
+| Regression tests | `node --test` | 116 tests, 115 pass, 1 skipped by design (after the old code and its tests were removed). |
 
 ## Findings and fixes
 
@@ -27,7 +27,7 @@ This is the record of the audit of the Solana build: what was run, what it found
 
 - **`@solana/web3.js` 1.98.4 pulls in `jayson`, `uuid` and `stream-json` with moderate advisories** (denial of service on crafted input, a buffer check that only applies when a caller passes its own buffer). Clue only talks to its own configured Solana RPC through it. npm's suggested fix is a breaking major version, so this is left for after the hackathon and noted here.
 - **`@near-js/crypto` pulls in `elliptic` (low).** It is used only by the older NEAR wallet sign-in route on the server. Removing that route is the clean fix and is planned.
-- **Older server modules from the earlier version** (the Polymarket funding, signing and agent-wallet code) are no longer reachable from the product. They stay in the repository as history and are the next candidates for deletion.
+- **Older server modules from the earlier version** (Polymarket funding, signing, agent wallet and budget code, their pages and tests) were deleted on Dec 6. The server, the web app and the MCP tools now contain only the Solana product.
 - **Third-party scanners not run yet:** OWASP ZAP and Lighthouse. They are planned next.
 
 ## Quantum computers

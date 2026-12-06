@@ -33,8 +33,6 @@ Run the tests from this folder: one of them starts `server.mjs` by relative path
 | `privy-client.jsx` | Source of `public/privy.js`. Rebuild with `npm run build:privy`, `build:solana` and `build:card` |
 | `tests/` | Node tests (`node:test`) |
 
-Modules from the earlier version of Clue that are not used by the Solana product (`fund.mjs`, `deposits.mjs`, `pm-sign.mjs`, `agent-wallet.mjs`, `agent-trades.mjs`, `trading-wallet.mjs` and the trading bundles) stay in the repository as history.
-
 ## Deploy
 
 The site and API run on Vercel (`api/index` serves the Node server, `public/` the static files; `vercel.json` holds the rewrites and security headers) with a Neon Postgres database. Settings are listed in the root README. Secrets go in the host's variables, never in the repository.

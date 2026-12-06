@@ -6,25 +6,21 @@ import { store } from './auth.mjs';
 import { userForToken } from './agent-keys.mjs';
 import { AGENT_USER } from './agent-user.mjs';
 import { cardPng, postText } from './card-server.mjs';
-import { propose, getTrade } from './agent-trades.mjs';
-import { getBudget, setBudget, pause as pauseBudget } from './agent-budget.mjs';
 import { privyWalletRoute } from './privy-auth.mjs';
 
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVER_INFO = { name: 'clue', title: 'Clue', version: '1.0.0' };
-const INSTRUCTIONS = 'Clue is a prediction market on Solana, with a research desk and forecasters you can check. Markets, prices and trades run on World; every trade is signed in the person\'s own wallet. Search markets with search_markets, read the takes (sealed forecasts) on a market with list_takes, and use prepare_back to give the person a link where they approve a buy in their wallet. Never say a trade happened unless the person confirms it. The older Polymarket tools stay for people who already use them. Search live markets, run sourced research on a question, save a forecast to the person\'s Journal, and read their Portfolio. Prices are shown as chances from 0 to 100. To trade, use propose_trade: the person approves it in Clue on their own phone or computer, and the order goes from there; confirm the market, outcome and amount with them first. Research uses the person\'s free daily allowance and can take up to two minutes.';
+const INSTRUCTIONS = 'Clue is a prediction market on Solana, with a research desk and forecasters you can check. Markets, prices and trades run on World; every trade is signed in the person\'s own wallet. Search markets with search_markets, read the takes (sealed forecasts) on a market with list_takes, and use prepare_back to give the person a link where they approve a buy in their wallet. Never say a trade happened unless the person confirms it. Run sourced research on a question, save a forecast to the person\'s Journal, and read their Portfolio. Prices are shown as chances from 0 to 100. Confirm the market, side and amount with the person before preparing a buy. Research uses the person\'s free daily allowance and can take up to two minutes.';
 const RESEARCH_WAIT_MS = Number(process.env.CLUE_MCP_RESEARCH_WAIT_MS || 45000);
 const POLL_MS = Number(process.env.CLUE_MCP_POLL_MS || 2000);
 
 const pct = (p) => (p === null || p === undefined || p === '' || !Number.isFinite(Number(p)) ? null : Math.round(Number(p) * 1000) / 10);
-const market = (m) => ({ id: String(m.id), question: m.question, outcomes: (m.outcomes || []).map((o, i) => ({ outcome: o, chance: pct(m.outcomePrices?.[i]), token_id: m.tokenIds?.[i] || null })), endDate: m.endDate || null, volume: m.volume ?? null, slug: m.marketSlug || null });
-const eventSummary = (e) => ({ slug: e.slug, title: e.title, url: `https://www.oncluemarket.xyz/#/event/${e.slug}`, markets: (e.markets || []).map(market) });
 
 export const TOOLS = [
-  { name: 'search_markets', title: 'Search markets', description: 'Find live prediction markets on World (Solana) by topic and category. Leave the query empty for what is open now. Returns events with their markets (ticker, Yes and No price in dollars, link). Pass venue "polymarket" for the older Polymarket markets.',
-    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Words to search for, such as "Bitcoin" or "Ducks".' }, category: { type: 'string', enum: ['crypto', 'culture', 'economics', 'finance', 'politics', 'sports', 'weather'] }, venue: { type: 'string', enum: ['world', 'polymarket'] }, sort: { type: 'string', enum: ['trending', 'volume', 'new', 'ending'], description: 'Polymarket only.' } } }, annotations: { readOnlyHint: true, openWorldHint: true } },
-  { name: 'get_market', title: 'Get a market', description: 'Full details of one market. Pass a World ticker (uppercase, from search_markets) for the price, the rules and a link, or a Polymarket event slug (lowercase) for the older path.',
-    inputSchema: { type: 'object', properties: { slug: { type: 'string', description: 'A World ticker such as WXBTC60M-26DEC061000-60, or a Polymarket slug.' } }, required: ['slug'] }, annotations: { readOnlyHint: true, openWorldHint: true } },
+  { name: 'search_markets', title: 'Search markets', description: 'Find live prediction markets on World (Solana) by topic and category. Leave the query empty for what is open now. Returns events with their markets (ticker, Yes and No price in dollars, link).',
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Words to search for, such as "Bitcoin" or "Ducks".' }, category: { type: 'string', enum: ['crypto', 'culture', 'economics', 'finance', 'politics', 'sports', 'weather'] } } }, annotations: { readOnlyHint: true, openWorldHint: true } },
+  { name: 'get_market', title: 'Get a market', description: 'Full details of one market. Pass a World ticker (uppercase, from search_markets) for the price, the rules and a link',
+    inputSchema: { type: 'object', properties: { slug: { type: 'string', description: 'A World ticker such as WXBTC60M-26DEC061000-60.' } }, required: ['slug'] }, annotations: { readOnlyHint: true, openWorldHint: true } },
   { name: 'research', title: 'Research a question', description: 'Search the web for the latest evidence on a question and return a short answer with the evidence for and against, what to watch, how sure it is, and source links. Uses one of the person\'s free researches for today. If it is still running after about 45 seconds, it returns a research_id: call research_status with it. Pass market_id to research a specific market.',
     inputSchema: { type: 'object', properties: { question: { type: 'string', minLength: 5, maxLength: 2000 }, market_id: { type: 'string', description: 'Market id from search_markets or get_market.' } }, required: ['question'] }, annotations: { readOnlyHint: false, openWorldHint: true } },
   { name: 'list_takes', title: 'Read takes', description: 'Takes are forecasts a person sealed on Solana before the result. Returns the newest, for one market (market = World ticker) or one forecaster (owner = wallet address). Each has the text, side, confidence, price when sealed, sources, and whether it was right once the market resolved.',
@@ -46,22 +42,12 @@ export const TOOLS = [
   { name: 'get_journal', title: 'Read the Journal', description: 'The person\'s forecasts, each next to the market price at the time and now, with how resolved calls scored.',
     inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
   { name: 'share_card', title: 'Make a PnL card', description: 'Make a share card for one of the person\'s positions: a 16:9 picture with the call, its profit or loss, and a code that opens the market, plus a post for X. Pass part of the market name, or nothing for the biggest position. The picture comes straight into the chat, with a post ready for X and a link to post it.',
-    inputSchema: { type: 'object', properties: { position: { type: 'string', description: 'Part of the market name, the event slug, or the token id.' } } }, annotations: { readOnlyHint: true, openWorldHint: true } },
+    inputSchema: { type: 'object', properties: { position: { type: 'string', description: 'Part of the market name, or its ticker.' } } }, annotations: { readOnlyHint: true, openWorldHint: true } },
   { name: 'my_record', title: 'My forecast record', description: 'How good the person\'s saved calls have been: how many resolved calls were on the right side, and how often they beat the market\'s price.',
     inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
   { name: 'what_changed', title: 'What changed since my calls', description: 'For each call in the Journal: the person\'s chance, the market when they called it, the market now, and how far it moved. Biggest moves first.',
     inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true, openWorldHint: true } },
-  { name: 'propose_trade', title: 'Prepare a trade to approve', description: 'Prepare a buy for the person to approve in Clue. Nothing is bought until they tap Approve in Clue; the order then goes from their own device with their own trading account. Get token_id from get_market. max_price is the most to pay per share (0 to 1), usually a little above the current chance. Always confirm the market, outcome and amount with the person first. Needs a connection with trading allowed.',
-    inputSchema: { type: 'object', properties: { token_id: { type: 'string' }, amount_usd: { type: 'number', minimum: 1, maximum: 10000 }, max_price: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 1 } }, required: ['token_id', 'amount_usd', 'max_price'] }, annotations: { readOnlyHint: false, openWorldHint: true } },
-  { name: 'set_budget', title: 'Set a trading budget', description: 'Turn what the person said about their budget into numbers: most per trade and most per day in dollars, and an optional note such as "sports only". Raising or creating a budget needs the person to tap Confirm in Clue (a link is returned); lowering it applies at once. With a confirmed budget, trades inside it go without an Approve while Clue is open on their device. Only call this when the person asks for a budget.',
-    inputSchema: { type: 'object', properties: { per_trade: { type: 'number', minimum: 1 }, per_day: { type: 'number', minimum: 1 }, note: { type: 'string', maxLength: 200 } }, required: ['per_trade', 'per_day'] }, annotations: { readOnlyHint: false } },
-  { name: 'get_budget', title: 'Show the trading budget', description: 'The person\'s trading budget: most per trade, most per day, used today, and any change waiting for their confirmation.',
-    inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
-  { name: 'pause_trading', title: 'Pause trading', description: 'Pause the budget, so every trade needs an Approve again. Use when the person asks to stop or pause.',
-    inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: false } },
-  { name: 'trade_status', title: 'Check a trade', description: 'Whether a prepared trade is waiting, approved and filled, declined or expired, with what was bought.',
-    inputSchema: { type: 'object', properties: { trade_id: { type: 'string' } }, required: ['trade_id'] }, annotations: { readOnlyHint: true } },
-  { name: 'get_portfolio', title: 'Read the Portfolio', description: 'The person\'s trading account: cash, each position with its value and profit or loss, the total, and winnings ready to claim.',
+  { name: 'get_portfolio', title: 'Read the Portfolio', description: 'The person\'s positions on World: each with its value and profit or loss, and the total.',
     inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true, openWorldHint: true } },
 ];
 
@@ -82,36 +68,7 @@ const fail = (r) => { throw Object.assign(new Error(r.body?.error || `Clue retur
 const ok = async (p) => { const r = await p; if (r.status >= 400) fail(r); return r.body; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Polymarket's data service, version 2 (version 1 was retired).
-async function positions(wallet) {
-  const u = new URL('https://data-api.polymarket.com/v2/positions'); u.searchParams.set('user', wallet); u.searchParams.set('limit', '100');
-  const r = await fetch(u, { signal: AbortSignal.timeout(12000), headers: { accept: 'application/json' } });
-  if (!r.ok) throw Object.assign(new Error('Polymarket\'s position data did not answer. Try again in a minute.'), { toolError: true });
-  const j = await r.json();
-  return (Array.isArray(j.data) ? j.data : []).filter((p) => Number(p.current_size) > 0.01 && !p.archived).map((p) => ({ market: p.title, outcome: p.outcome, shares: p.current_size, avgPrice: p.avg_price, currentPrice: p.current_price, cost: p.total_cost_usdc, value: p.current_value, pnl: p.total_pnl, pnlPercent: p.percent_pnl, redeemable: Boolean(p.redeemable), slug: p.event_slug || p.slug || null, tokenId: p.token_id || null }));
-}
-// pUSD, Polymarket's dollar, held by the trading account. Read straight from the chain.
-const PUSD = '0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB';
-const RPCS = ['https://polygon-bor-rpc.publicnode.com', 'https://polygon.drpc.org'];
-async function cashOf(wallet) {
-  const data = '0x70a08231' + wallet.slice(2).toLowerCase().padStart(64, '0');
-  for (const rpc of RPCS) {
-    try {
-      const r = await fetch(rpc, { method: 'POST', signal: AbortSignal.timeout(8000), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: PUSD, data }, 'latest'] }) });
-      const j = await r.json();
-      if (/^0x[0-9a-f]+$/i.test(j.result || '')) return Number(BigInt(j.result)) / 1e6;
-    } catch { /* try the next server */ }
-  }
-  return null;
-}
 const round = (n) => Math.round(n * 100) / 100;
-export async function portfolioOf(wallet) {
-  const [cash, list] = await Promise.all([cashOf(wallet), positions(wallet)]);
-  const p = list || [];
-  const value = round(p.reduce((n, x) => n + (Number(x.value) || 0), 0)), cost = round(p.reduce((n, x) => n + (Number(x.cost) || 0), 0));
-  const toClaim = round(p.filter((x) => x.redeemable).reduce((n, x) => n + (Number(x.value) || 0), 0));
-  return { cash: cash === null ? null : round(cash), positionsValue: value, total: cash === null ? null : round(cash + value), profitOrLoss: round(value - cost), winningsToClaim: toClaim, positions: list };
-}
 const SITE = 'https://www.oncluemarket.xyz';
 const takeOut = (t) => ({ id: t.id, by: t.record.owner, market: t.record.marketId, marketTitle: t.market ? t.market.title : null, side: t.record.side, confidencePercent: t.record.confidence, priceWhenSealedCents: t.record.priceCents, text: t.record.text, sources: t.record.sources || [], sealedAt: t.sealedAt || t.createdAt, status: t.standing ? (t.standing.status === 'resolved' ? (t.standing.right ? 'called it' : 'missed') : 'open') : 'open', seal: t.signature ? `https://solscan.io/tx/${t.signature}` : null, url: `${SITE}/#/t/${t.id}` });
 const worldMarketOut = (m, full = false) => ({ ticker: m.ticker, title: m.title, event: m.eventTitle || undefined, yesPrice: m.yes, noPrice: m.no, yesChancePercent: m.yes ? Math.round(m.yes * 100) : null, closes: m.closeTime ? new Date(m.closeTime * 1000).toISOString() : null, result: m.result || null, ...(full ? { rules: m.rules || null } : {}), url: `${SITE}/#/m/${encodeURIComponent(m.ticker)}` });
@@ -150,15 +107,14 @@ const run = {
     return { image: png.toString('base64'), post, postOnX: 'https://x.com/intent/tweet?text=' + encodeURIComponent(post), take: url, note: 'Show the card picture and the post. postOnX opens X with the post filled in.' };
   },
   async search_markets(a, d, u) {
-    if (a.venue !== 'polymarket') {
-      const q = new URLSearchParams(); if (a.query) q.set('q', String(a.query)); if (a.category) q.set('category', String(a.category));
-      const b = await ok(call(d, u, 'GET', '/api/world/events?' + q));
-      return { venue: 'world', events: (b.events || []).slice(0, 12).map((e) => ({ title: e.title, subtitle: e.subtitle, category: e.category, markets: e.markets.slice(0, 8).map(worldMarketOut) })) };
-    }
-    const q = new URLSearchParams(); if (a.query) q.set('q', String(a.query)); if (a.sort) q.set('sort', String(a.sort)); const b = await ok(call(d, u, 'GET', '/api/events?' + q)); return { events: b.events.slice(0, 12).map(eventSummary), retrievedAt: b.retrievedAt }; },
+    const q = new URLSearchParams(); if (a.query) q.set('q', String(a.query)); if (a.category) q.set('category', String(a.category));
+    const b = await ok(call(d, u, 'GET', '/api/world/events?' + q));
+    return { venue: 'world', events: (b.events || []).slice(0, 12).map((e) => ({ title: e.title, subtitle: e.subtitle, category: e.category, markets: e.markets.slice(0, 8).map(worldMarketOut) })) };
+  },
   async get_market(a, d, u) {
-    if (/^[A-Z0-9][A-Z0-9-]{2,80}$/.test(String(a.slug || ''))) return worldMarketOut((await ok(call(d, u, 'GET', '/api/world/market/' + encodeURIComponent(String(a.slug))))).market, true);
-    const b = await ok(call(d, u, 'GET', '/api/events/' + encodeURIComponent(String(a.slug || '')))); const e = b.event || b; return { ...eventSummary(e), description: e.description || null, markets: (e.markets || []).map((m) => ({ ...market(m), rules: m.rules || null })) }; },
+    if (!/^[A-Z0-9][A-Z0-9-]{2,80}$/.test(String(a.slug || ''))) throw Object.assign(new Error('Give a World market ticker from search_markets.'), { toolError: true });
+    return worldMarketOut((await ok(call(d, u, 'GET', '/api/world/market/' + encodeURIComponent(String(a.slug))))).market, true);
+  },
   async research_allowance(a, d, u) { return ok(call(d, u, 'GET', '/api/research/allowance')); },
   async research(a, d, u) {
     const body = { question: String(a.question || '') }; if (a.market_id) body.market = { id: String(a.market_id) };
@@ -192,62 +148,27 @@ const run = {
     const r = await ok(call(d, u, 'POST', `/api/threads/${encodeURIComponent(threadId)}/forecasts`, f));
     return { saved: true, thread_id: threadId, createdAt: r.createdAt, journal: 'https://www.oncluemarket.xyz/#/saved' };
   },
-  async propose_trade(a, d, u, ctx) {
-    if (!ctx.canTrade) throw Object.assign(new Error('This connection can only read. To trade, disconnect Clue in this app and connect again with "Also let it trade" ticked.'), { toolError: true });
-    const { id, market, auto, budgetReason } = await propose(store, u, ctx.keyId, a);
-    const link = `${ctx.base}/#/approve/${id}`;
-    if (auto) return { trade_id: id, status: 'queued within your budget', buy: `${market.outcome} on "${market.question}"`, amount: Number(a.amount_usd), worstPrice: Number(a.max_price), marketNow: market.price,
-      note: 'This fits the budget the person confirmed, so it goes from their own device as soon as Clue is open there (a tab on their computer or phone), with no tap. If Clue is not open, ask them to open oncluemarket.xyz. Call trade_status to see how it went. It expires in 15 minutes.', open: `${ctx.base}/#/agents` };
-    return { trade_id: id, status: 'waiting for approval', approve: link, buy: `${market.outcome} on "${market.question}"`, amount: Number(a.amount_usd), worstPrice: Number(a.max_price), marketNow: market.price,
-      budget: budgetReason && budgetReason !== 'no-budget' ? `Outside the budget (${budgetReason}), so it needs an Approve.` : undefined,
-      note: `Nothing is bought yet. Ask the person to open the approve link on their phone or computer and tap Approve; the order goes from their own device. It expires in 15 minutes. Call trade_status with trade_id to see how it went.` };
-  },
-  async get_budget(a, d, u) {
-    const { budget, usedToday } = await getBudget(store, u);
-    if (!budget || (!budget.active && !budget.paused)) return { budget: null, pending: budget?.pending || null, note: 'No budget yet. Every trade needs an Approve in Clue. The person can set one by telling you, for example "$20 a day, at most $5 a trade".' };
-    return { ...budget, usedToday, leftToday: Math.max(0, Math.round((budget.perDay - usedToday) * 100) / 100) };
-  },
-  async set_budget(a, d, u, ctx) {
-    if (!ctx.canTrade) throw Object.assign(new Error('This connection can only read. Reconnect Clue with "Also let it trade" ticked to use a budget.'), { toolError: true });
-    const r = await setBudget(store, u, a);
-    if (r.applied) return { status: 'lowered', note: 'The budget is lower than before, so it applies straight away.' };
-    return { status: 'waiting for the person to confirm', confirm: `${ctx.base}/#/budget/${r.confirmId}`, perTrade: Number(a.per_trade), perDay: Number(a.per_day),
-      note: 'Only the person can set or raise a budget. Ask them to open the confirm link and tap Confirm. Until then, every trade needs an Approve.' };
-  },
-  async pause_trading(a, d, u) { await pauseBudget(store, u); return { paused: true, note: 'Your AI can no longer trade without an Approve. Resume in Clue, on the Agents page.' }; },
-  async trade_status(a, d, u) {
-    const t = await getTrade(store, u, a.trade_id);
-    const words = { pending: 'Waiting for the person to approve it in Clue.', auto: 'Inside the budget: it goes as soon as Clue is open on the person\'s device.', sending: 'Approved; their device is sending the order now.', filled: 'Filled.', unfilled: 'Approved, but it did not fill at that price, so nothing was bought.', failed: 'Approved, but the order did not go through. Nothing was bought.', declined: 'The person declined it.', expired: 'Nobody approved it within 15 minutes, so it expired.', checked: 'Checked in Clue, but real orders are not switched on for this account, so nothing was sent.' };
-    return { ...t, meaning: words[t.status] || t.status };
-  },
   async get_journal(a, d, u) { return ok(call(d, u, 'GET', '/api/journal')); },
   async get_portfolio(a, d, u) {
     const sol = (await privyWalletRoute(u).catch(() => null))?.solana;
-    let solana = null;
-    if (sol) {
-      const ps = (await ok(call(d, u, 'GET', '/api/world/positions?wallet=' + encodeURIComponent(sol.address)))).positions;
-      solana = { wallet: sol.address, positions: ps.map((p) => ({ market: p.title || p.question, ticker: p.ticker, side: p.side, shares: p.shares, boughtAt: p.entry, now: p.mark, worth: p.value, profitOrLoss: p.pnl })), positionsValue: round(ps.reduce((n, p) => n + (p.value || 0), 0)), profitOrLoss: round(ps.reduce((n, p) => n + (p.pnl || 0), 0)) };
-    }
-    const { account } = await ok(call(d, u, 'GET', '/api/trading/account'));
-    if (!account?.wallet) return solana ? { solana, open: `${SITE}/#/portfolio` } : { account: null, note: 'No wallet yet. Open Clue and sign in with email, Google, Phantom or Solflare.' };
-    return { solana, wallet: account.wallet, ...(await portfolioOf(account.wallet)), open: 'https://www.oncluemarket.xyz/#/portfolio' };
+    if (!sol) return { account: null, note: 'No wallet yet. Open Clue and sign in with email, Google, Phantom or Solflare.' };
+    const ps = (await ok(call(d, u, 'GET', '/api/world/positions?wallet=' + encodeURIComponent(sol.address)))).positions || [];
+    return { wallet: sol.address, positions: ps.map((p) => ({ market: p.title || p.question, ticker: p.ticker, side: p.side, shares: p.shares, boughtAt: p.entry, now: p.mark, worth: p.value, profitOrLoss: p.pnl })), positionsValue: round(ps.reduce((n, p) => n + (p.value || 0), 0)), profitOrLoss: round(ps.reduce((n, p) => n + (p.pnl || 0), 0)), open: `${SITE}/#/portfolio` };
   },
   async share_card(a, d, u) {
-    const { account } = await ok(call(d, u, 'GET', '/api/trading/account'));
-    if (!account?.wallet) throw Object.assign(new Error('No trading account yet, so there is nothing to put on a card.'), { toolError: true });
-    const list = (await positions(account.wallet)) || [];
+    const sol = (await privyWalletRoute(u).catch(() => null))?.solana;
+    if (!sol) throw Object.assign(new Error('No wallet yet, so there is nothing to put on a card.'), { toolError: true });
+    const list = (await ok(call(d, u, 'GET', '/api/world/positions?wallet=' + encodeURIComponent(sol.address)))).positions || [];
     const q = String(a.position || '').toLowerCase().trim();
-    const p = list.find((x) => q && (String(x.slug || '').toLowerCase() === q || String(x.market || '').toLowerCase().includes(q) || String(x.tokenId || '') === q)) || (!q && list[0]);
+    const p = list.find((x) => q && (String(x.ticker || '').toLowerCase() === q || String(x.title || x.question || '').toLowerCase().includes(q))) || (!q && list[0]);
     if (!p) throw Object.assign(new Error(q ? `No position matching "${a.position}". Call get_portfolio to see the names.` : 'There are no positions to put on a card.'), { toolError: true });
-    const kind = p.redeemable ? (p.currentPrice >= 0.5 ? 'won' : 'lost') : 'open';
-    const card = { kind, question: p.market, side: p.outcome, entry: p.avgPrice, shares: p.shares, paid: p.cost, now: p.currentPrice, payout: kind === 'won' ? p.shares : undefined, eventSlug: p.slug };
-    const url = 'https://www.oncluemarket.xyz/#/card/' + Buffer.from(JSON.stringify(card)).toString('base64url');
-    const marketUrl = p.slug ? `https://www.oncluemarket.xyz/#/event/${encodeURIComponent(p.slug)}` : 'https://www.oncluemarket.xyz';
-    const png = await cardPng({ ...card, url: marketUrl });
-    const post = postText(card, marketUrl).full;
-    const xLink = 'https://x.com/intent/tweet?text=' + encodeURIComponent(post);
-    return { image: png.toString('base64'), post, postOnX: xLink, card: url, position: p,
-      note: 'Show the card picture and the post. postOnX opens X with the post filled in; the card link opens the card on Clue to save or share it.' };
+    const kind = p.mark >= 0.99 ? 'won' : p.mark <= 0.01 ? 'lost' : 'open';
+    const card = { kind, question: p.title || p.question, side: p.side === 'no' ? 'No' : 'Yes', entry: p.entry, shares: p.shares, paid: p.cost, now: p.mark, payout: kind === 'won' ? p.shares : undefined };
+    const url = `${SITE}/#/m/${encodeURIComponent(p.ticker)}`;
+    const png = await cardPng({ ...card, url });
+    const post = postText(card, url).full;
+    return { image: png.toString('base64'), post, postOnX: 'https://x.com/intent/tweet?text=' + encodeURIComponent(post), market: url,
+      note: 'Show the card picture and the post. postOnX opens X with the post filled in.' };
   },
   async my_record(a, d, u) {
     const j = await ok(call(d, u, 'GET', '/api/journal'));
