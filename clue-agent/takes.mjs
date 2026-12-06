@@ -124,7 +124,9 @@ export async function takesRoute(req, res, url, { json, getBody, store, market }
     }
     if (req.method === 'GET' && path === '/api/takes') {
       const mk = (url.searchParams.get('market') || '').toUpperCase(), ow = url.searchParams.get('owner') || '';
-      const rows = mk && /^[A-Z0-9-]{3,80}$/.test(mk) ? await store.all('SELECT * FROM takes WHERE market_id=? ORDER BY created_at DESC LIMIT 30', mk)
+      const many = (url.searchParams.get('owners') || '').split(',').filter((a) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a)).slice(0, 20);
+      const rows = many.length ? await store.all(`SELECT * FROM takes WHERE owner IN (${many.map(() => '?').join(',')}) ORDER BY created_at DESC LIMIT 30`, ...many)
+        : mk && /^[A-Z0-9-]{3,80}$/.test(mk) ? await store.all('SELECT * FROM takes WHERE market_id=? ORDER BY created_at DESC LIMIT 30', mk)
         : /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(ow) ? await store.all('SELECT * FROM takes WHERE owner=? ORDER BY created_at DESC LIMIT 50', ow)
         : await store.all('SELECT * FROM takes ORDER BY created_at DESC LIMIT 30');
       const items = [];
