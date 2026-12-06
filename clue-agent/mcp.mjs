@@ -49,6 +49,8 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true, openWorldHint: true } },
   { name: 'get_portfolio', title: 'Read the Portfolio', description: 'The person\'s positions on World: each with its value and profit or loss, and the total.',
     inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true, openWorldHint: true } },
+  { name: 'get_history', title: 'Read trade history', description: 'The person\'s recent buys, sells, payouts and worthless positions on World, newest first, each with the market, side, price, amount in dollars, and profit or loss where it applies. Read only.',
+    inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true, openWorldHint: true } },
 ];
 
 // Calls one of Clue's own routes in-process, as the key's owner.
@@ -154,6 +156,13 @@ const run = {
     if (!sol) return { account: null, note: 'No wallet yet. Open Clue and sign in with email, Google, Phantom or Solflare.' };
     const ps = (await ok(call(d, u, 'GET', '/api/world/positions?wallet=' + encodeURIComponent(sol.address)))).positions || [];
     return { wallet: sol.address, positions: ps.map((p) => ({ market: p.title || p.question, ticker: p.ticker, side: p.side, shares: p.shares, boughtAt: p.entry, now: p.mark, worth: p.value, profitOrLoss: p.pnl })), positionsValue: round(ps.reduce((n, p) => n + (p.value || 0), 0)), profitOrLoss: round(ps.reduce((n, p) => n + (p.pnl || 0), 0)), open: `${SITE}/#/portfolio` };
+  },
+  async get_history(a, d, u) {
+    const sol = (await privyWalletRoute(u).catch(() => null))?.solana;
+    if (!sol) return { account: null, note: 'No wallet yet. Open Clue and sign in with email, Google, Phantom or Solflare.' };
+    const rows = (await ok(call(d, u, 'GET', '/api/world/activity?wallet=' + encodeURIComponent(sol.address)))).activity || [];
+    const word = { buy: 'bought', sell: 'sold', payout: 'paid out', lost: 'ended worthless' };
+    return { wallet: sol.address, history: rows.map((r) => ({ what: word[r.kind] || r.kind, side: r.side, market: r.title || r.question, ticker: r.ticker, when: r.at ? new Date(r.at * 1000).toISOString() : null, dollars: r.total, price: r.price, profitOrLoss: r.kind === 'buy' ? null : r.pnl, transaction: r.signature ? 'https://solscan.io/tx/' + r.signature : null })) };
   },
   async share_card(a, d, u) {
     const sol = (await privyWalletRoute(u).catch(() => null))?.solana;
