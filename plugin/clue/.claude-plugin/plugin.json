@@ -1,17 +1,16 @@
 {
   "name": "clue",
   "version": "1.0.0",
-  "description": "Research prediction markets, keep a forecast journal and trade on Polymarket from your AI assistant, with your own OutLayer agent wallet and your own limits.",
+  "description": "Research prediction markets on Solana, read and draft takes, see the leaderboard and prepare buys you approve in your own wallet, from your AI assistant.",
   "homepage": "https://www.oncluemarket.xyz",
   "repository": "https://github.com/majorlabs/cluemarket",
   "license": "MIT",
   "keywords": [
     "prediction markets",
-    "polymarket",
-    "near",
-    "outlayer",
-    "research",
-    "trading"
+    "solana",
+    "world",
+    "takes",
+    "research"
   ],
   "author": {
     "name": "Clue",

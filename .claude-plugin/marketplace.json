@@ -4,13 +4,13 @@
     "name": "Clue"
   },
   "metadata": {
-    "description": "Clue: prediction market research, forecasts and trading for AI assistants."
+    "description": "Clue: prediction markets on Solana for AI assistants."
   },
   "plugins": [
     {
       "name": "clue",
       "source": "./plugin/clue",
-      "description": "Research prediction markets, keep a forecast journal and trade on Polymarket from your AI assistant, with your own OutLayer agent wallet and your own limits."
+      "description": "Research prediction markets on Solana, read and draft takes, see the leaderboard and prepare buys you approve in your own wallet, from your AI assistant."
     }
   ]
 }

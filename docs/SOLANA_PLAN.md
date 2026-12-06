@@ -1,6 +1,6 @@
 # Clue on Solana: the plan
 
-This file is the single source of truth for the Solana hackathon work. Both of us edit it. If something here is not marked **Verified**, treat it as not proven. Last updated: Sun Dec 6, 2026.
+This file is the build plan for Clue Markets in the Solana Perps and Prediction Markets hackathon, and it is kept up to date as the work goes on. If something here is not marked **Verified**, treat it as not proven. Last updated: Sun Dec 6, 2026.
 
 **Deadline:** Tue Dec 8, 2026, 4:00pm ET. Judges: World, Phoenix, Solflare. Judging question: could this be a real product that people will actually use.
 Nothing is submitted until the owner confirms the exact payload.
