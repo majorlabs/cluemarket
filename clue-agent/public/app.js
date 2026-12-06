@@ -727,6 +727,12 @@ async function takeView(qs, stale) {
     el("div", { class: "take-field" }, el("span", { text: "How you pay" }), payPicker(st).box),
     stats, funds, actions, status, geo));
   draw();
+  // Someone already signed in has a wallet: use it, so the button says Seal my take and not Sign in.
+  if (user) solAddress(12000).then(async (a) => {
+    if (!a || st.wallet || stale()) return;
+    st.wallet = a; draw();
+    try { const b = await S.balances(); funds.textContent = `Your wallet holds $${b.usdc.toFixed(2)} USDC and ${b.sol.toFixed(3)} SOL.`; } catch { /* balance is a convenience */ }
+  }).catch(() => {});
   try { const a = await S.access(); st.allowed = !!a.allowed; if (!a.allowed && !stale()) geo.textContent = "Trading is not available in your country. You can still seal a take."; } catch { st.allowed = true; }
   draw();
 }
