@@ -11,6 +11,8 @@ This is the record of the audit of the Solana build: what was run, what it found
 | Code weaknesses | Semgrep with the JavaScript, Node.js, secrets and OWASP Top Ten rule sets (114 rules on the app's own code) | 6 findings. All dealt with, see below. |
 | Style and security lint | ESLint with `eslint-plugin-security` | Clean. 3 older errors fixed. |
 | Failure testing | A script that starts the server with one dependency broken at a time and sends 19 requests, including garbage bodies, a 300 KB body and path-traversal attempts | 7 scenarios, 0 crashes, no stack traces in answers, no 5xx other than 502 and 503. |
+| Web app scan | OWASP ZAP 2.16.1 (spider and active scan) against a local copy | 0 high, 3 medium (all about the page security policy), 2 low, 1 informational. See below. |
+| Page quality | Lighthouse 12.6.1 (home, a market page, docs), local copy | Accessibility 100, best practices 100, SEO 100. Performance 98 on a market page, 71 on the home page. |
 | Regression tests | `node --test` | 116 tests, 115 pass, 1 skipped by design (after the old code and its tests were removed). |
 
 ## Findings and fixes
@@ -28,7 +30,9 @@ This is the record of the audit of the Solana build: what was run, what it found
 - **`@solana/web3.js` 1.98.4 pulls in `jayson`, `uuid` and `stream-json` with moderate advisories** (denial of service on crafted input, a buffer check that only applies when a caller passes its own buffer). Clue only talks to its own configured Solana RPC through it. npm's suggested fix is a breaking major version, so this is left for after the hackathon and noted here.
 - **`@near-js/crypto` pulls in `elliptic` (low).** It is used only by the older NEAR wallet sign-in route on the server. Removing that route is the clean fix and is planned.
 - **Older server modules from the earlier version** (Polymarket funding, signing, agent wallet and budget code, their pages and tests) were deleted on Dec 6. The server, the web app and the MCP tools now contain only the Solana product.
-- **Third-party scanners not run yet:** OWASP ZAP and Lighthouse. They are planned next.
+- **ZAP medium findings (page security policy).** The policy allows inline styles (`style-src-elem` and `style-src-attr`) because the wallet sign-in window needs them, and allows `https:` for connections because the app talks to World, Solana RPC and Privy. These were narrowed where possible: the old Polymarket image host was dropped, and `object-src 'none'` and `form-action 'self'` were added. Listing every wallet and RPC host is possible but would break sign-in whenever a provider changes a host, so it is left as is.
+- **ZAP low findings.** Unix timestamps in the bundled code are not secrets. The scanner reported itself out of date.
+- **Lighthouse performance on the home page (71).** The page waits on World's list of markets. Files are now compressed (the sign-in bundle went from 5.7 MB to 1.7 MB) and the sign-in bundle is no longer prefetched. A contrast issue on the Yes and No labels was fixed.
 
 ## Quantum computers
 

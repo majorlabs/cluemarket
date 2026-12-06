@@ -3,7 +3,7 @@
 // wallet, and the server relays the signed transaction to World's Lander. Country rules from World's Restricted Countries
 // page are enforced on the two trading routes.
 
-export const WORLD = { order: 'https://quote-api.world.xyz', meta: 'https://api.world.xyz', lander: 'https://lander.world.xyz' };
+export const WORLD = { order: 'https://quote-api.world.xyz', meta: (process.env.CLUE_WORLD_META_BASE || 'https://api.world.xyz').replace(/\/+$/, ''), lander: 'https://lander.world.xyz' };
 export const CASH_MINT = 'CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH';
 export const SOL_MINT = 'So11111111111111111111111111111111111111112';
 export const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
@@ -97,9 +97,9 @@ async function meta(path, env, ttl = 15000) {
 }
 
 /** One market by ticker, for take pages and the leaderboard. Cached for a minute. */
-export async function marketByTicker(ticker, env = process.env) {
+export async function marketByTicker(ticker, env = process.env, ttl = 60000) {
   if (!env.WORLD_API_KEY || !TICKER.test(String(ticker))) return null;
-  return normalizeMarket(await meta(`/api/v1/market/${encodeURIComponent(ticker)}`, env, 60000), null);
+  return normalizeMarket(await meta(`/api/v1/market/${encodeURIComponent(ticker)}`, env, ttl), null);
 }
 
 /** Handles /api/world/*. Returns true when it answered. */

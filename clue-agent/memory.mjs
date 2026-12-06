@@ -9,7 +9,7 @@ export const MIN_FOR_VERDICT = 5;    // below this many resolved forecasts, say 
 const num = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 const clamp01 = n => Math.min(1, Math.max(0, n));
 
-// Polymarket marks a resolved market closed with prices of exactly 1 and 0. Anything between is not resolved.
+// A resolved market is closed with prices of exactly 1 and 0. Anything between is not resolved.
 export function liveState(live, outcomeIndex) {
   if (!live || typeof live !== 'object') return { state: 'unknown' };
   const prices = (Array.isArray(live.outcomePrices) ? live.outcomePrices : []).map(num);
@@ -86,5 +86,5 @@ export function summarize(assessments) {
   return summary;
 }
 
-// What the server will accept as a market-price lookup: a Polymarket numeric market id.
-export const validMarketId = id => typeof id === 'string' && /^\d{1,20}$/.test(id);
+// What the server will accept as a market-price lookup: a World market ticker.
+export const validMarketId = id => typeof id === 'string' && /^[A-Z0-9][A-Z0-9-]{2,80}$/.test(id);
