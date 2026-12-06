@@ -5,26 +5,54 @@ This file is the single source of truth for the Solana hackathon work. Both of u
 **Deadline:** Tue Dec 8, 2026, 4:00pm ET. Judges: World, Phoenix, Solflare. Judging question: could this be a real product that people will actually use.
 Nothing is submitted until the owner confirms the exact payload.
 
+## Correction (Dec 6)
+
+Earlier in this file "World" was read as World ID, the identity product. That was wrong. The key World Support sent is for **World Prediction Markets**, their trading platform on Solana (docs.world.xyz). World ID is a different product with its own portal and is not what this hackathon gave us. The World ID plan is parked, see below.
+
 ## What Clue is now
 
 Follow forecasters who can prove they were right, and trade with them in one tap.
 
 1. Ask a question. Clue researches it with a source for every point.
-2. See the live Jupiter price. Write a take with a confidence.
+2. See the live price. Write a take with a confidence.
 3. The take is hashed and sealed on Solana from your own wallet before the event.
-4. Back it with real money through Jupiter, signed in Solflare. Others back it, fade it, or argue under it.
-5. When the market resolves your record updates. The leaderboard ranks verified humans only.
+4. Back it with real money, signed in Solflare. Others back it, fade it, or argue under it.
+5. When the market resolves your record updates and the leaderboard ranks it.
 6. A basket copies a proven forecaster's open takes in one signature.
 
-Orders are signed on the person's own device. Nothing is sent from the server.
+The person's wallet signs every trade on their own device. Our server never holds keys and never signs.
 
-## Funding (all routes end as USDC in the person's Solana wallet)
+## Trading venue: World (recommended) or Jupiter
 
-- Already holds USDC: show balance, trade.
-- Holds SOL or another token: swap to USDC with Jupiter, signed in the wallet.
-- Card: link to Jupiter Deposit or Solflare buy, address filled in.
-- Another chain: NEAR Intents delivers USDC to the Solana address. **To verify:** today Intents funds pUSD on Polygon, and Solana is only supported as a source and a refund address in `intents.mjs`. Whether Intents can deliver USDC to Solana has to be checked against the 1Click API before we promise it.
-- Exchange: show address and QR to withdraw USDC.
+Read from World's own docs, verified, not guessed:
+
+- **Auth:** every request carries the key in an `x-api-key` header. All production deployments must send one. World's docs say browser apps must proxy through a backend so the key stays server-side.
+- **Endpoints:** Order API `https://quote-api.world.xyz`, Metadata API `https://api.world.xyz`, transactions go to `https://lander.world.xyz` (not straight to an RPC).
+- **Trading:** `GET /order` returns a ready-to-sign transaction. The wallet signs it, the signed transaction goes to Lander. World's "Trade From a Browser" recipe is exactly this, with two small server routes (`/api/order`, `/api/send`) that only add the key. The server relays; it cannot sign.
+- **Funding is built into the order:** `inputMint` can be CASH (World's settlement token) or **any SPL token, including native SOL**. It routes input token to CASH to the outcome token in one transaction, about 50 ms extra. So a person holding SOL buys a YES in one signature. No swap step, no deposit address, no waiting.
+- **Builder fee:** pass `platformFeeScale` (0 to 999) and a CASH `feeAccount` on `/order` and Clue earns a fee on every trade, collected inside the same transaction. That is real revenue.
+- **Data:** series, events, markets, orderbooks, candlesticks, price history, trades, positions per wallet, search, categories, live sports scores, WebSocket price and live-state streams. Auto redemption of winning tokens. Sell any time while the market has a bid.
+- **Market types:** Up/Down, Match Result, Tournament Winner, Chainlink markets. Sports and crypto heavy, a narrower catalogue than Jupiter's mirror of Polymarket.
+
+Recommendation: **World is the single trading venue for the hackathon.** It is a judge's own platform, the key was issued for this hackathon, funding with any token is one signature, and the builder fee makes it a business. Jupiter stays in the repo, out of the main flow. One venue keeps the product focused. Takes work on any World market; research still answers any question, and a question maps to a World market through World's search.
+
+### Requirement from World: geo-blocking (needs the owner's decision)
+
+World's "Restricted Countries" page says builders integrating through an interface are responsible for **geo-blocking the United States and every restricted jurisdiction** and for taking reasonable steps that users are not restricted persons. Failure may lead to **revocation of API access**. The list: Australia, Belarus, Belgium, Burundi, Central African Republic, Cuba, DR Congo, Ethiopia, France, Germany, Iran, Iraq, Italy, Japan, Lebanon, Libya, Myanmar, Netherlands, Nicaragua, North Korea, Poland, Russia, Singapore, Somalia, South Sudan, Sudan, Syria, Taiwan, Thailand, United Kingdom, United States, Venezuela, Yemen, Zimbabwe, plus comprehensively sanctioned places.
+
+What this means for the build: the two server routes (`/api/order`, `/api/send`) must refuse traffic from those countries, using the country the host reports for each request. We follow the rule as written. We do not route around it, and the server never trades on anyone's behalf. Jupiter's API has its own regional rejections on buys, so choosing Jupiter does not remove the issue.
+
+**Owner decision needed:** build on World with this obligation, or stay on Jupiter.
+
+## Funding
+
+With World as the venue, funding is part of the trade:
+
+1. **Holds USDC, SOL or any Solana token:** pay with it directly in the order. One signature.
+2. **Needs to get tokens into the wallet:** hand off to Jupiter Deposit (jup.ag/deposit) or Solflare's buy, which cover other networks, exchanges and card. **To verify:** whether the link takes a prefilled address.
+3. **From an exchange:** show the Solana address and a QR. The wait is the exchange's.
+
+Decision (owner, Dec 6): NEAR Intents is not part of the Solana flow. It stays only on the old Polymarket path.
 
 ## APIs and keys: what each is for
 
@@ -32,36 +60,25 @@ Orders are signed on the person's own device. Nothing is sent from the server.
 
 | Service | What we use it for | Where in Clue | Variable | State |
 | --- | --- | --- | --- | --- |
+| **World Prediction Markets** | Markets, prices, orders, positions, live scores, builder fee | Take composer, Back, Positions | `WORLD_API_KEY` | **Set.** Server-side only |
 | **NEAR AI Cloud** | Runs the research privately and returns the sourced answer | Ask Clue, the evidence behind each take | `NEAR_AI_API_KEY`, `NEAR_AI_MODEL` | Set |
 | **Privy** | Sign-in by email, Google or wallet, and the app's accounts | Sign in, Journal, research limits | `PRIVY_APP_ID`, `PRIVY_APP_SECRET` | Set. The site origin must be in Privy's allowed origins |
 | **Neon Postgres** | The database: accounts, saved research, research jobs, and later takes, threads and the leaderboard | Everything that is saved | `DATABASE_URL` | Connected |
 | **Better Auth** | Session security | Sign-in | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Set |
-| **Seal secret** | Encrypts wallet material the server stores for agent wallets | AI agent connection | `CLUE_SEAL_SECRET` | Set (new value; the old database is gone, so nothing was sealed with the old one) |
-| **Jupiter Prediction API** | Solana market prices and the unsigned order the person signs | Take composer, Back and Fade | none today, optional `x-api-key` | Works without a key at 0.5 requests a second. A key is needed for real traffic. A key in browser code is visible, so the plan is to keep reads keyless and put a key behind a small server route only if we hit the limit |
-| **Solana RPC** | Latest blockhash, sending the signed transaction, confirming it | Seal and Back | none (public RPC, set in `solana-client.js`) | Works. A paid RPC (for example Helius) is the upgrade if the public one gets rate limited |
+| **Seal secret** | Encrypts wallet material the server stores for agent wallets | AI agent connection | `CLUE_SEAL_SECRET` | Set |
+| **Solana RPC** | Latest blockhash, reading balances, confirming | Seal, Back | none (public RPC in `solana-client.js`) | Works. A paid RPC is the upgrade if it gets rate limited |
 | **Solflare** | The wallet that signs the seal and the orders | Connect, Seal, Back | none | Browser wallet, no key |
-| **World ID** | Proves one real human per ranked account, so the leaderboard cannot be won with many wallets | Verified badge, leaderboard | `WORLD_APP_ID`, `WORLD_RP_ID`, `WORLD_RP_SIGNING_KEY` | **Not set. See below** |
+| **Jupiter Prediction API** | Alternative venue with the wider Polymarket mirror | Not in the main flow | none | Code in repo, parked |
 | **Phoenix** | Perps. Stretch only | Not planned | not needed yet | Spare time only |
-| **NEAR Intents (1Click)** | Funding from other chains | Add funds | `ONECLICK_JWT` (optional, the code only sends it if present) | Not set. It was not on the old Railway list and funding worked before |
-| **Rhea** | Price quotes for the Polymarket funding path (USDC on Ethereum, Base, Optimism into pUSD on Polygon) | Polymarket Add money quote | `RHEA_API_KEY` | Set. Not used by the Solana path |
-| **Polymarket builder keys** | Order attribution and relay for the Polymarket path | Polymarket trading | `POLYMARKET_BUILDER_API_KEY`, `_SECRET`, `_PASSPHRASE`, `_CODE` | Set. Not used by the Solana path |
-| **Live orders switch** | Allows real Polymarket orders for listed wallets only | Polymarket trading | `CLUE_ORDERS_LIVE_ADDRESSES` | Set |
+| **World ID** | Proof of one human per account | Parked | `app_id`, `rp_id`, signing key from World's Developer Portal | Not part of the hackathon key. Not started |
+| **NEAR Intents (1Click)** | Funding from other chains | Old Polymarket path only | `ONECLICK_JWT` (optional) | Not set, not needed |
+| **Rhea** | Quotes for the Polymarket funding path | Polymarket Add money | `RHEA_API_KEY` | Set. Not used by the Solana path |
+| **Polymarket builder keys** | Order attribution for the Polymarket path | Polymarket trading | `POLYMARKET_BUILDER_*` | Set. Not used by the Solana path |
+| **Live orders switch** | Allows real Polymarket orders for listed wallets | Polymarket trading | `CLUE_ORDERS_LIVE_ADDRESSES` | Set |
 
-### World ID: what is needed and where it goes
+### World ID: parked
 
-Read from World's own docs (docs.world.org, IDKit integration guide). Three values come from the World Developer Portal when the app is created:
-
-- `app_id` (public). Goes in the browser, in the IDKit request.
-- `rp_id` (public). Goes in the browser request and in the server's verify call.
-- `signing_key` (secret). Server only. It signs each proof request so nobody can impersonate Clue.
-
-How it fits in Clue, three small pieces:
-
-1. A server route `/api/world/rp-signature` that signs a request with the signing key.
-2. A "Verify you are human" button in the browser using World's IDKit.
-3. A server route `/api/world/verify` that forwards the proof to `https://developer.world.org/api/v4/verify/{rp_id}`, checks the environment is production, and stores the **nullifier** in Neon so one person counts once. Verified people get the badge and appear on the leaderboard.
-
-The verify call needs no API key. If the "World API key" you hold is something else, tell me what its Developer Portal label says, because the integration guide asks for `app_id`, `rp_id` and the signing key, not an API key. The Developer Portal also has a simulator and a staging mode for testing before production.
+The leaderboard idea needed one verified human per ranked account. World ID would do that, but it is a separate World product with its own app setup, and the hackathon key does not cover it. Alternatives that fit the product better: rank takes that carry real money behind them, since a sealed take with a real stake is the cost that stops one person making many. Decide after the trade path works.
 
 ## Kept, cut, deferred
 
@@ -69,11 +86,12 @@ The verify call needs no API key. If the "World API key" you hold is something e
 | --- | --- | --- |
 | Research with sources | Keep | The evidence behind each take |
 | Sealed takes on Solana | Build | The core |
-| Back / fade through Jupiter | Build | Real trading |
+| Back / fade through World | Build | Real trading, funding built in |
 | Thread under each take | Build | Social, from Fora |
 | Leaderboard | Build | Falls out of sealed takes |
 | Baskets | Build | One signature for several takes, from Cesto |
-| World ID | Build | One verified human per ranked account |
+| Builder fee | Build | Revenue, one parameter on the order |
+| World ID | Parked | Separate product, not covered by the key |
 | Journal | Keep | Private view of the same record |
 | MCP agent connection | Keep | Already built |
 | Polymarket trading path | Out of the main flow, code stays | The product is Solana-first |
@@ -85,46 +103,47 @@ The verify call needs no API key. If the "World API key" you hold is something e
 
 | Item | State |
 | --- | --- |
-| Take record, hash, seal text, Jupiter helpers (`clue-agent/solana-take.mjs`) | **Verified** by unit tests |
+| Take record, hash, seal text (`clue-agent/solana-take.mjs`) | **Verified** by unit tests |
+| Jupiter order helpers in the same file | Verified by unit tests, venue parked |
 | Wallet client: Solflare connect, seal memo, Jupiter order (`clue-agent/solana-client.js`) | Built. Tested in a browser with Jupiter and the wallet mocked. **Not tested with a real wallet** |
-| Take composer (`#/take`, "Make a take" on each market) | Built and browser-tested with mocks. PR 99 |
+| Take composer (`#/take`, "Make a take" on each market) | Built and browser-tested with mocks, PR 99. Currently reads Jupiter prices, to be pointed at World |
+| World order path (`/api/order`, `/api/send`, country check) | **Not started.** Waiting on the geo-blocking decision |
 | Real seal on mainnet | **Not done.** Needs a Solflare wallet with a little SOL |
-| Real $5 Jupiter order | **Not done.** Needs a funded Solflare wallet and the owner's approval |
+| Real order | **Not done.** Needs a funded wallet and the owner's approval |
 | Take page and share link | Not started. Needs server storage |
 | Thread, leaderboard, baskets | Not started |
-| World ID | Not started. Needs `app_id`, `rp_id` and the signing key |
-| Add funds sheet (swap, receive address, Intents to Solana) | Not started |
-| Live API | **Back.** Served by Vercel on `www.oncluemarket.xyz`. Discover, events, funding options, OAuth and the Polymarket builder config answer. Research, sign-in and the portfolio are **not yet tested** (they need a signed-in session) |
+| Add funds sheet | Not started. With World it is mostly "pay with any token" plus a hand-off link |
+| Live API | **Back.** Served by Vercel on `www.oncluemarket.xyz`. Research, sign-in and the portfolio are **not yet tested** (they need a signed-in session) |
 | Main site pointed at the Vercel server | **Done** (PR 98 merged, Neon connected, env vars set) |
 
 ## Open items
 
-1. Sign in on the live site and run one research question. Report what happens. Not tested yet.
-2. Add the site origin to Privy's allowed origins if sign-in is refused.
-3. World: create the app in the Developer Portal (or tell me what you already have) and add `WORLD_APP_ID`, `WORLD_RP_ID`, `WORLD_RP_SIGNING_KEY` to Vercel.
-4. A small funded Solflare wallet for the first real seal and the first $5 order.
-5. Decide on a Jupiter API key only if the keyless limit gets in the way.
-6. Check that NEAR Intents can deliver USDC to a Solana address before we promise it.
+1. **Owner decision:** build on World with its geo-blocking obligation, or stay on Jupiter.
+2. Sign in on the live site and run one research question. Report what happens. Not tested yet.
+3. Add the site origin to Privy's allowed origins if sign-in is refused.
+4. A small funded Solflare wallet for the first real seal and the first order.
+5. A CASH token account for the builder fee, once we turn the fee on (World rejects a missing one).
+6. Check whether Jupiter Deposit accepts a prefilled address.
 
 ## Order of work
 
 1. Server back up on the main site. Done.
-2. Take composer, seal and back on screen. Built, PR 99.
-3. Take page and share link (needs the takes table in Neon).
-4. Add funds sheet.
-5. Thread, leaderboard, baskets.
-6. World ID.
-7. Video, README "What's new", submission after the owner confirms.
+2. Take composer. Built, PR 99.
+3. World path: market list and prices from World, `/api/order` and `/api/send` with the country check, composer pointed at World.
+4. Take page and share link (needs the takes table in Neon).
+5. Thread, leaderboard, baskets, builder fee.
+6. Video, README "What's new", submission after the owner confirms.
 
 ## What is new, for the submission text
 
-Existing before the hackathon: research, the Journal, Polymarket trading, NEAR Intents funding, the MCP agent connection.
-Built during the hackathon: sealed takes on Solana, backing and fading through Jupiter, Solana funding, the leaderboard, threads, baskets and the World ID check.
+Existing before the hackathon: research, the Journal, Polymarket trading, the MCP agent connection.
+Built during the hackathon: sealed takes on Solana, trading on World's Solana markets with any token, the leaderboard, threads, baskets and the builder fee.
 
 ## Rules we follow
 
 - Commit as Datweb3guy. No AI attribution lines.
 - No disclaimers in the product or the posts.
-- Orders go from the user's own device.
+- Orders are signed on the user's own device. The server only relays what the wallet signed.
 - Keys never go in the repo. They live in the Vercel project settings.
+- We follow World's country rules as written. We do not route around them.
 - Nothing is posted publicly or spent without a yes.
