@@ -640,16 +640,16 @@ function sendCard(S, addr, getBalances) {
   const fail = (e) => say(mkErr(e), true);
   const draw = () => {
     if (st.step === "done") return;
-    const tok = el("div", { class: "seg", role: "group", "aria-label": "Token" }, ...[["usdc", "USDC"], ["sol", "SOL"]].map(([k, t]) => el("button", { type: "button", "aria-pressed": String(st.token === k), text: t, disabled: st.busy || st.step === "confirm", onclick: () => { st.token = k; draw(); } })));
-    const max = el("button", { class: "btn small", type: "button", text: "Max", disabled: st.busy || st.step === "confirm", onclick: async () => { try { const b = await getBalances(); amt.value = S.maxSend(st.token, st.token === "sol" ? b.sol : b.usdc); } catch (e) { fail(e); } } });
+    const tok = el("div", { class: "seg", role: "group", "aria-label": "Token" }, ...[["usdc", "USDC"], ["cash", "CASH"], ["sol", "SOL"]].map(([k, t]) => el("button", { type: "button", "aria-pressed": String(st.token === k), text: t, disabled: st.busy || st.step === "confirm", onclick: () => { st.token = k; draw(); } })));
+    const max = el("button", { class: "btn small", type: "button", text: "Max", disabled: st.busy || st.step === "confirm", onclick: async () => { try { const b = await getBalances(); amt.value = S.maxSend(st.token, b[st.token]); } catch (e) { fail(e); } } });
     to.disabled = amt.disabled = st.busy || st.step === "confirm";
     const confirming = st.step === "confirm";
     box.replaceChildren(
-      el("h2", { text: "Send" }), el("p", { class: "muted small", text: "Move SOL or USDC out of this wallet to any Solana address. Check the address: a transfer cannot be undone." }),
+      el("h2", { text: "Send" }), el("p", { class: "muted small", text: "Move USDC, SOL or CASH (what winning positions pay out in) out of this wallet to any Solana address. Check the address: a transfer cannot be undone." }),
       el("label", { class: "take-field" }, el("span", { text: "To" }), to),
       el("div", { class: "take-field" }, el("span", { text: "Token" }), tok),
       el("label", { class: "take-field" }, el("span", { text: "Amount" }), el("div", { class: "send-amt" }, amt, max)),
-      confirming ? el("p", { class: "send-review", text: `Send ${amt.value.trim()} ${st.token === "sol" ? "SOL" : "USDC"} to ${to.value.trim()}? It cannot be undone.` }) : null,
+      confirming ? el("p", { class: "send-review", text: `Send ${amt.value.trim()} ${st.token.toUpperCase()} to ${to.value.trim()}? It cannot be undone.` }) : null,
       el("div", { class: "actions" },
         confirming ? el("button", { class: "btn", type: "button", text: "Back", disabled: st.busy, onclick: () => { st.step = "form"; say(""); draw(); } }) : null,
         el("button", { class: "btn primary", type: "button", disabled: st.busy, text: st.busy ? "Sending…" : confirming ? "Confirm and send" : "Review", onclick: confirming ? go : review })),
@@ -657,7 +657,7 @@ function sendCard(S, addr, getBalances) {
   };
   const review = async () => {
     say("");
-    try { const b = await getBalances(); S.checkSend({ to: to.value, token: st.token, amount: amt.value, from: addr, balance: st.token === "sol" ? b.sol : b.usdc }); st.step = "confirm"; draw(); } catch (e) { fail(e); }
+    try { const b = await getBalances(); S.checkSend({ to: to.value, token: st.token, amount: amt.value, from: addr, balance: b[st.token] }); st.step = "confirm"; draw(); } catch (e) { fail(e); }
   };
   const go = async () => {
     st.busy = true; say("Approve it in your wallet…"); draw();
@@ -669,6 +669,25 @@ function sendCard(S, addr, getBalances) {
     } catch (e) { st.busy = false; st.step = "form"; draw(); fail(e); }
   };
   draw();
+  return box;
+}
+
+const HIST = { buy: "Bought", sell: "Sold", payout: "Paid out", lost: "Ended worthless" };
+/** Past buys, sells, payouts and losses, newest first. Loads after the page so it never holds up the portfolio. */
+function historyCard(S, addr, stale) {
+  const box = el("section", { class: "card history-card" }, el("h2", { text: "History" }), el("p", { class: "loading", role: "status", text: "Loading…" }));
+  S.history(addr).then((rows) => {
+    if (stale()) return;
+    if (!rows.length) { box.replaceChildren(el("h2", { text: "History" }), el("p", { class: "muted", text: "Nothing yet. Your buys, sells and payouts will be listed here." })); return; }
+    box.replaceChildren(el("h2", { text: "History" }), el("ul", { class: "hist-list" }, ...rows.map((r) => el("li", null,
+      el("div", { class: "hist-main" }, el("b", { text: `${HIST[r.kind]} ${r.side === "yes" ? "Yes" : "No"}` }), el("span", { class: "muted small", text: r.at ? new Date(r.at * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "" })),
+      el("a", { href: `#/m/${encodeURIComponent(r.ticker)}`, class: "hist-title", text: r.title || r.question }),
+      el("div", { class: "hist-nums muted small" },
+        r.total !== null ? el("span", { text: usd2(r.total) }) : null,
+        r.price !== null && r.kind !== "payout" ? el("span", { text: `at ${Math.round(r.price * 100)}¢` }) : null,
+        r.pnl !== null && r.kind !== "buy" ? el("span", { class: r.pnl >= 0 ? "pos" : "neg", text: `${r.pnl >= 0 ? "+" : "−"}${usd2(Math.abs(r.pnl))}` }) : null,
+        r.signature ? el("a", { href: solscanTx(r.signature), target: "_blank", rel: "noopener noreferrer", text: "Solana ↗" }) : null)))));
+  }).catch(() => { if (!stale()) box.replaceChildren(el("h2", { text: "History" }), el("p", { class: "muted", text: "History could not load just now. Your positions above are not affected." })); });
   return box;
 }
 
@@ -695,9 +714,9 @@ async function worldPortfolioView(stale) {
   const value = positions.reduce((n, p) => n + (p.value || 0), 0), paid = positions.reduce((n, p) => n + (p.paid || 0), 0), pnl = positions.reduce((n, p) => n + (p.pnl || 0), 0);
   const stat = (label, v, tone = "") => el("div", { class: `card pf-stat ${tone}` }, el("small", { class: "muted", text: label }), el("b", { class: "num", text: v }));
   const bal = el("div", { class: "pf-summary" }, stat("In positions", usd2(value), "big"), stat("Paid", usd2(paid)), stat("Open profit", signedUsd(pnl), pnl > 0 ? "pos" : pnl < 0 ? "neg" : ""));
-  S.balances().then((b) => { if (!stale()) bal.append(stat("USDC", usd2(b.usdc)), stat("SOL", b.sol.toFixed(3))); }).catch(() => {});
-  if (!positions.length) { box.replaceChildren(bal, tools, el("div", { class: "card empty" }, el("p", { class: "muted", text: "No open positions yet. Buy Yes or No on any market and it shows up here." }), el("a", { class: "btn primary", href: "#/", text: "Browse markets" }))); return; }
-  box.replaceChildren(bal, el("div", { class: "card pos-list" }, ...positions.map((p) => positionBlock(p, { onSold: () => setTimeout(route, 4500) }))));
+  S.balances().then((b) => { if (!stale()) bal.append(stat("USDC", usd2(b.usdc)), ...(b.cash > 0 ? [stat("CASH (winnings)", usd2(b.cash))] : []), stat("SOL", b.sol.toFixed(3))); }).catch(() => {});
+  if (!positions.length) { box.replaceChildren(bal, tools, historyCard(S, addr, stale), el("div", { class: "card empty" }, el("p", { class: "muted", text: "No open positions yet. Buy Yes or No on any market and it shows up here." }), el("a", { class: "btn primary", href: "#/", text: "Browse markets" }))); return; }
+  box.replaceChildren(bal, el("div", { class: "card pos-list" }, ...positions.map((p) => positionBlock(p, { onSold: () => setTimeout(route, 4500) }))), tools, historyCard(S, addr, stale));
 }
 
 async function takeView(qs, stale) {
@@ -890,7 +909,7 @@ const DOCS = [
   ]],
   ["money", "Funding your wallet", [
     "You trade with money in your own Solana wallet. Open Portfolio to see your wallet address and balances.",
-    ["ul", "Pay with SOL or USDC. Send either to your wallet address from an exchange or another wallet.", "You need a little SOL for network fees. A seal costs a fraction of a cent.", "Winnings and sales come back to your wallet as USDC.", "No crypto yet? Buy USDC with a card in Solflare and it lands in your wallet. Paying by card inside Clue is coming soon."],
+    ["ul", "Pay with SOL or USDC. Send either to your wallet address from an exchange or another wallet.", "You need a little SOL for network fees. A seal costs a fraction of a cent.", "When you sell, the money comes back as USDC. When a market ends and you were right, World pays you automatically in CASH, its dollar token (1 CASH for each winning share). You do not need to claim anything. CASH shows in your Portfolio, and you can send it out like USDC.", "Every buy, sell and payout is listed under History in your Portfolio.", "No crypto yet? Buy USDC with a card in Solflare and it lands in your wallet. Paying by card inside Clue is coming soon."],
     "Clue never holds your money. Your wallet is yours. With Phantom or Solflare it is the wallet you already have.",
   ]],
   ["portfolio", "Portfolio and share cards", [
@@ -919,6 +938,18 @@ const DOCS = [
   ]],
   ["faq", "Questions people ask", [
     ["ul", "Do I need crypto to start? You can sign in, research and read takes without any. To seal a take you need a little SOL, and to buy you need SOL or USDC in your wallet.", "What does 39¢ mean? Traders put the outcome at about 39%. Each share pays $1 if it comes true.", "Why did my research take a while? Clue searches for the latest news first. Most answers take under a minute.", "Can Clue change my take? No. It is sealed on Solana, and a changed take no longer matches its seal.", "Can my AI spend my money? No. It can only give you a link to review. You approve every order in your wallet."],
+  ]],
+  ["fees", "Fees", [
+    "Clue charges no fee of its own on trades. You pay the market price, which includes the spread World's market makers keep, and a small Solana network fee in SOL (a fraction of a cent).",
+    "Winning payouts are free: nothing is taken when World pays you out.",
+    "Sending money out of your wallet costs only the network fee. If the other wallet has no account for that token yet, the sender pays a small one-time deposit (about 0.002 SOL) to open it.",
+  ]],
+  ["terms", "Terms and privacy", [
+    "Clue is an interface to World's prediction markets on Solana. It is for people 18 or older. Trading follows World's terms and is not available in the United States or in the places on World's restricted list. You are responsible for following the laws where you live.",
+    "You can lose everything you put into a market. Nothing on Clue is financial advice. Prices and research can be wrong. Transfers on Solana cannot be undone.",
+    "Clue never holds your money or your keys. Your wallet signs every order and every send. If you used the wallet Clue made for you, you can export its key in your Portfolio.",
+    "What Clue stores: your sign-in, your saved research and Journal, and the takes you publish. A published take, its wallet address and its Solana seal are public. We do not sell your data. Trades themselves happen on Solana and are public there.",
+    "Questions about any of this: see Get help.",
   ]],
   ["help", "Get help", [
     "Stuck, found a bug, or have an idea? Open an issue on GitHub and we will get back to you.",

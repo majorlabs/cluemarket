@@ -26,8 +26,23 @@ test('checkSend refuses wrong address, own address, too much, no fee money', () 
   assert.throws(() => checkSend({ to: A, token: 'doge', amount: '1', balance: 1 }), /Choose/);
   assert.equal(checkSend({ to: A, token: 'usdc', amount: '5', balance: 5 }).units, 5000000n);
 });
+test('CASH sends like USDC, six decimals', () => {
+  assert.equal(checkSend({ to: A, token: 'cash', amount: '2.5', balance: 3 }).units, 2500000n);
+  assert.throws(() => checkSend({ to: A, token: 'cash', amount: '4', balance: 3 }), /less than this/);
+  assert.equal(maxSend('cash', 3.1234567), '3.123456');
+});
 test('maxSend leaves the fee reserve for SOL', () => {
   assert.equal(maxSend('sol', 1), '0.997');
   assert.equal(maxSend('sol', 0.001), '0');
   assert.equal(maxSend('usdc', 12.3456789), '12.345678');
+});
+
+import { normalizeActivity } from '../world.mjs';
+test('history rows turn World activity into plain dollars and kinds', () => {
+  const row = { side: 'redeem_yes', outcome: 'yes', signature: 'sig', blockTimestamp: 1796000000, marketTicker: 'T-1', marketTitle: 'Will it?', shortTitle: 'It', outcomeAmount: '2500000', price: '1', totalUsd: '2500000', realizedPnlUsd: '1000000' };
+  const a = normalizeActivity(row);
+  assert.deepEqual([a.kind, a.side, a.shares, a.total, a.pnl, a.title], ['payout', 'yes', 2.5, 2.5, 1, 'It']);
+  assert.equal(normalizeActivity({ ...row, side: 'burn_no', outcome: 'no' }).kind, 'lost');
+  assert.equal(normalizeActivity({ ...row, side: 'sell_yes' }).kind, 'sell');
+  assert.equal(normalizeActivity({ ...row, side: 'buy_no', outcome: 'no', realizedPnlUsd: null }).pnl, null);
 });

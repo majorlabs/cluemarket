@@ -45,6 +45,18 @@ export function normalizePosition(p) {
   };
 }
 
+/** One row of a wallet's history: a buy, a sell, a payout, or a losing position settled to zero. Amounts are in dollars. */
+export function normalizeActivity(r) {
+  const usd = (v) => { const n = v === null || v === undefined ? null : num(v); return n === null ? null : n / 1e6; };
+  const side = String(r.side || '');
+  const kind = side.startsWith('redeem') ? 'payout' : side.startsWith('burn') ? 'lost' : side.startsWith('sell') ? 'sell' : 'buy';
+  return {
+    kind, side: String(r.outcome || '').toLowerCase() === 'no' ? 'no' : 'yes', signature: String(r.signature || ''), at: num(r.blockTimestamp),
+    ticker: r.marketTicker, title: r.shortTitle || r.marketTitle || '', question: r.marketTitle || '',
+    shares: usd(r.outcomeAmount), price: r.price === null || r.price === undefined ? null : num(r.price), total: usd(r.totalUsd), pnl: usd(r.realizedPnlUsd),
+  };
+}
+
 /** Best bid and ask, with sizes, for both sides of a market. */
 export function normalizeBook(d) {
   const side = (q) => (q ? { bid: num(q.bid), ask: num(q.ask), bidQty: num(q.bidQty), askQty: num(q.askQty) } : null);
@@ -127,6 +139,12 @@ export async function worldRoute(req, res, url, { json, getBody }, env = process
       if (!MINT.test(w)) { json(res, 400, { error: 'That wallet address is not valid.' }); return true; }
       const d = await meta(`/api/v1/positions?${new URLSearchParams({ wallet: w })}`, env, 4000);
       json(res, 200, { positions: (d.positions || []).map(normalizePosition) }); return true;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/world/activity') {
+      const w = url.searchParams.get('wallet') || '';
+      if (!MINT.test(w)) { json(res, 400, { error: 'That wallet address is not valid.' }); return true; }
+      const d = await meta(`/api/v1/activity?${new URLSearchParams({ wallet: w, limit: '50' })}`, env, 4000);
+      json(res, 200, { activity: (d.activity || []).map(normalizeActivity) }); return true;
     }
     if (req.method === 'GET' && url.pathname === '/api/world/events') {
       const cat = url.searchParams.get('category') || '';
