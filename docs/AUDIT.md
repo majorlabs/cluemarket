@@ -13,7 +13,8 @@ This is the record of the audit of the Solana build: what was run, what it found
 | Failure testing | A script that starts the server with one dependency broken at a time and sends 19 requests, including garbage bodies, a 300 KB body and path-traversal attempts | 7 scenarios, 0 crashes, no stack traces in answers, no 5xx other than 502 and 503. |
 | Web app scan | OWASP ZAP 2.16.1 (spider and active scan) against a local copy | 0 high, 3 medium (all about the page security policy), 2 low, 1 informational. See below. |
 | Page quality | Lighthouse 12.6.1 (home, a market page, docs), local copy | Accessibility 100, best practices 100, SEO 100. Performance 98 on a market page, 71 on the home page. |
-| Regression tests | `node --test` | 116 tests, 115 pass, 1 skipped by design (after the old code and its tests were removed). |
+| Forgery and replay tests | `tests/seal-forgery.test.mjs`: 15 attempts, including editing a sealed take, claiming another wallet's seal, a seal from the wrong program, a failed transaction, reusing one seal for a second take, backdating, sealing after the result, and quoting a false price | All refused. Two of the attempts (sealing after the result, false price) were accepted before this audit and are finding 5. |
+| Regression tests | `node --test` | 132 tests, 131 pass, 1 skipped by design (after the old code and its tests were removed). |
 
 ## Findings and fixes
 
@@ -23,7 +24,8 @@ This is the record of the audit of the Solana build: what was run, what it found
 | 2 | High (found by breaking things) | If the database was unreachable when the server started, the whole process crashed, so even the markets pages and World routes were down. | The database now sets itself up lazily and retries on the next request. The site and the World routes keep working. Routes that need the database answer 503 with a plain message. Test: `tests/resilience.test.mjs`. |
 | 3 | Medium | A third-party NEAR wallet bundle (`wallet.js`, about 600 KB) was loaded on every page and never used. It contains wildcard `postMessage` calls. | Removed the bundle, its source and the `@hot-labs/near-connect` package. Less code is shipped to every visitor. |
 | 4 | Medium | AES-GCM decryption in `agent-wallet.mjs` did not fix the authentication tag length. | The tag length is now fixed at 16 bytes and checked. That module belongs to the earlier version and is not part of the Solana product. |
-| 5 | Low | Three lint errors in `mcp.mjs` and `server.mjs`. | Fixed. |
+| 5 | High (found by forgery tests) | The server accepted a take with a made-up date or price, and did not check that the market was still open. Someone could seal a take after the result was known, or quote a low price to inflate their return. | A take is now refused unless its date is within 15 minutes of when Solana recorded the seal, the market is open and has not closed, and the price it quotes is within 15 cents of the market's price. The same comment from the same wallet on the same take is refused twice. |
+| 6 | Low | Three lint errors in `mcp.mjs` and `server.mjs`. | Fixed. |
 
 ## What remains, and why
 
