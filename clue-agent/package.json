@@ -5,14 +5,12 @@
   "scripts": {
     "start": "node server.mjs",
     "preview": "NODE_USE_ENV_PROXY=1 node server.mjs",
-    "build:trading": "esbuild trading-client.js --bundle --minify --format=iife --target=es2020 --define:process.env.NODE_ENV=\\\"production\\\" --define:global=window --outfile=public/trading.js",
     "build:privy": "esbuild privy-client.jsx --bundle --minify --format=iife --target=es2020 --define:process.env.NODE_ENV=\\\"production\\\" --define:global=window --loader:.js=jsx --outfile=public/privy.js",
     "test": "node --test tests/*.mjs",
     "build:card": "esbuild card-client.js --bundle --minify --format=iife --target=es2020 --outfile=public/card.js",
     "lint": "eslint .",
     "audit:prod": "npm audit --omit=dev --audit-level=high",
-    "build:solana": "esbuild solana-client.js --bundle --minify --format=iife --target=es2020 --define:process.env.NODE_ENV=\\\"production\\\" --define:global=window --outfile=public/solana.js",
-    "build:trading-extra": "esbuild trading-extra-client.js --bundle --minify --format=iife --target=es2020 --define:process.env.NODE_ENV=\\\"production\\\" --define:global=window --outfile=public/trading-extra.js"
+    "build:solana": "esbuild solana-client.js --bundle --minify --format=iife --target=es2020 --define:process.env.NODE_ENV=\\\"production\\\" --define:global=window --outfile=public/solana.js"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.1.1",
@@ -30,9 +28,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
-    "@polymarket/client": "^0.17.0",
     "@privy-io/react-auth": "^3.52.2",
-    "@stripe/stripe-js": "^10.2.1",
+    "@stripe/stripe-js": "^10.5.0",
     "eslint": "^9.39.5",
     "eslint-plugin-security": "^4.2.1",
     "globals": "^17.14.0",

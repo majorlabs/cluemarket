@@ -70,7 +70,7 @@ test('an assistant can connect, list tools, and keep the Journal for its person 
   assert.equal(note.status, 202);
   const names = (await rpc(key, 'tools/list', {})).body.result.tools.map((t) => t.name);
   for (const t of ['list_takes', 'get_take', 'leaderboard', 'prepare_back', 'draft_take', 'take_card', 'search_markets', 'get_market', 'research', 'research_status', 'research_allowance', 'save_forecast', 'get_journal', 'get_portfolio', 'share_card', 'my_record', 'what_changed']) assert.ok(names.includes(t), t);
-  assert.equal(names.filter((t) => !['propose_trade', 'trade_status'].includes(t)).some((t) => /trade|order|withdraw|deposit|send|buy|sell/.test(t)), false);   // only a proposal the person approves on their phone
+  assert.equal(names.some((t) => /trade|order|withdraw|deposit|send|buy|sell/.test(t)), false);   // only a proposal the person approves on their phone
 
   const saved = await tool(key, 'save_forecast', { question: 'Will it rain in Lagos tomorrow?', probability: 62, reasoning: 'Wet season.', change_condition: 'A dry forecast.' });
   assert.equal(saved.isError, false, JSON.stringify(saved)); assert.equal(saved.structuredContent.saved, true);
@@ -98,13 +98,11 @@ test('research runs within the person\'s allowance and can be saved with a forec
   assert.ok(JSON.stringify((await site('GET', '/api/journal', dee)).body).includes('Will the bill pass this month?'));
 });
 
-test('a key cannot manage keys, trade or move money, and stops working once removed', async () => {
+test('a key cannot manage keys, and stops working once removed', async () => {
   const eve = signup('eve');
   const made = (await site('POST', '/api/agent-keys', eve, {})).body;
   const asKey = (path, method = 'GET') => fetch(base + path, { method, headers: { Authorization: 'Bearer ' + made.token, 'Content-Type': 'application/json', Origin: base }, body: method === 'GET' ? undefined : '{}' }).then((r) => r.status);
-  for (const [p, m] of [['/api/agent-keys', 'GET'], ['/api/agent-keys', 'POST'], ['/api/fund/deposits', 'GET'], ['/api/trading/account', 'GET'], ['/api/journal', 'GET']]) assert.equal(await asKey(p, m), 401, p);
-  assert.equal(await asKey('/api/pm/sign', 'POST'), 403);                                      // assistant trading is off for this account
-  assert.deepEqual((await tool(made.token, 'get_portfolio')).structuredContent.account, null);
+  for (const [p, m] of [['/api/agent-keys', 'GET'], ['/api/agent-keys', 'POST'], ['/api/journal', 'GET']]) assert.equal(await asKey(p, m), 401, p);
   assert.equal((await site('DELETE', '/api/agent-keys/' + made.id, eve)).status, 200);
   assert.equal((await rpc(made.token, 'tools/list', {})).status, 401);
   assert.equal((await site('GET', '/api/agent-keys', eve)).body.keys.length, 0);

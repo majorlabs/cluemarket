@@ -2,28 +2,18 @@ import http from 'node:http';
 import { waitUntil } from '@vercel/functions';
 import { readFile } from 'node:fs/promises';
 import { randomUUID, createHash as statsHash, timingSafeEqual } from 'node:crypto';
-import { store, sealingKey } from './auth.mjs';
+import { store } from './auth.mjs';
 import {initWalletAuth,walletSession,walletRoute} from './wallet-auth.mjs';
-import {findTradingWallet} from './trading-wallet.mjs';
 import {AGENT_USER} from './agent-user.mjs';
-import {createKey,listKeys,revokeKey,revokeAll,userForToken} from './agent-keys.mjs';
-import {getBudget,confirmBudget,dropPending,pause as pauseBudget,resume as resumeBudget} from './agent-budget.mjs';
-import {getTrade,listWaiting,start as tradeStart,decline as tradeDecline,finish as tradeFinish} from './agent-trades.mjs';
+import {createKey,listKeys,revokeKey,revokeAll} from './agent-keys.mjs';
 import {resourceMetadata,serverMetadata,register as oauthRegister,authorize as oauthAuthorize,describeRequest as oauthDescribe,decide as oauthDecide,token as oauthToken,readForm} from './oauth.mjs';
-import {describeWallet,connectWallet,updateWallet,removeWallet,signFor} from './agent-wallet.mjs';
 import {mcpRoute} from './mcp.mjs';
 import {privyRoute,privyWalletRoute} from './privy-auth.mjs';
-import {ordersLiveFor} from './orders-switch.mjs';
-import {marketsByCondition,parseIds} from './markets-lookup.mjs';
-import {offered as intentsOffered,quote as intentsQuote,status as intentsStatus,limits as intentsLimits,describeAsset as intentsDescribe} from './intents.mjs';
-import {saveDeposit,listDeposits,trackDeposit} from './deposits.mjs';
 import {allowedOrigins,checkOrigin} from './origins.mjs';
 import {cleanAnswer} from './answer-links.mjs';
 import {HourlyBudget} from './budget.mjs';
 import {journalFor,marketFacts,watchFor,marketRecord} from './journal.mjs';
 import {reserve,settle,release,allowance} from './aispend.mjs';
-import {fundingQuote,SOURCES,DEST} from './fund.mjs';
-import {builderHeaders,checkSignRequest} from './pm-sign.mjs';
 import {worldRoute,marketByTicker} from './world.mjs';
 import {takesRoute} from './takes.mjs';
 await initWalletAuth().catch(()=>{});   // if the database is down at start, it is set up again on the first request that needs it
@@ -38,15 +28,7 @@ const ownOrigins=publicOrigins.filter(o=>!/\.(vercel|railway)\.app$/.test(new UR
 const connectOrigin=ownOrigins.find(o=>new URL(o).hostname.startsWith('www.')) || ownOrigins[0] || publicOrigin;
 const allowedHosts=hosted ? [...publicOrigins.map(o=>new URL(o).host),process.env.CLUE_SERVICE_HOST].filter(Boolean) : ['127.0.0.1:'+port,'localhost:'+port];
 if(hosted && (!publicOrigin.startsWith('https://') || !process.env.CLUE_SERVICE_HOST || !process.env.CLUE_SIGNUP_TOKEN || process.env.CLUE_SIGNUP_TOKEN.length < 32)) throw new Error('Hosted preview requires HTTPS, CLUE_SERVICE_HOST and a strong CLUE_SIGNUP_TOKEN.');
-const signUser=new HourlyBudget(1200);
-const agentSign=new HourlyBudget(600);
 const oauthReg=new HourlyBudget(300);   // new AI apps registering, all together   // signatures for agent wallet trading: sign-in, orders and permissions
-const fundUser=new HourlyBudget(30);
-const fundGlobal=new HourlyBudget(300);
-const depositUser=new HourlyBudget(10);   // real deposit addresses: a few per hour is plenty
-const statusUser=new HourlyBudget(600);
-const depositsUser=new HourlyBudget(600);
-const marketLookup=new HourlyBudget(1200);   // names for the orders on the Portfolio; cheap, but not unlimited
 const researchGlobal=new HourlyBudget(Math.max(1,Number(process.env.CLUE_RESEARCH_GLOBAL_PER_HOUR)||60));
 // Research runs after the reply is sent, so jobs live in the database: any server instance can answer how one is going.
 // On Vercel, waitUntil keeps the function alive until the work is done; on a plain Node server the promise simply runs.
@@ -54,15 +36,10 @@ const keepAlive=(p)=>{try{waitUntil(p);}catch{/* not running on a host that supp
 const JOB_TIMEOUT_MS=10*60000;
 const sweepJobs=()=>store.run("UPDATE research_jobs SET status='failed', code=504, error=? WHERE status='running' AND started_at<?",'The research took too long and was stopped. Please try again.',Date.now()-JOB_TIMEOUT_MS).catch(()=>{});
 const NO_RESEARCH_YET='Started from a forecast. No research has been run yet.';
-const ASSET_TYPES={'/assets/clue-mark.jpg':'image/jpeg','/assets/clue-board.jpg':'image/jpeg','/assets/clue-mark.svg':'image/svg+xml','/assets/clue-mark-on-dark.svg':'image/svg+xml','/assets/favicon-32.png':'image/png','/assets/apple-touch-icon-180.png':'image/png','/assets/og-1200x630.png':'image/png','/assets/coins/chain-arb.svg':'image/svg+xml','/assets/coins/chain-base.svg':'image/svg+xml','/assets/coins/chain-eth.svg':'image/svg+xml','/assets/coins/chain-near.svg':'image/svg+xml','/assets/coins/chain-op.svg':'image/svg+xml','/assets/coins/chain-pol.svg':'image/svg+xml','/assets/coins/chain-sol.svg':'image/svg+xml','/assets/coins/eth.svg':'image/svg+xml','/assets/coins/near.svg':'image/svg+xml','/assets/coins/sol.svg':'image/svg+xml','/assets/coins/usdc.svg':'image/svg+xml','/assets/coins/usdt.svg':'image/svg+xml'};
+const ASSET_TYPES={'/assets/clue-mark.jpg':'image/jpeg','/assets/clue-board.jpg':'image/jpeg','/assets/clue-mark.svg':'image/svg+xml','/assets/clue-mark-on-dark.svg':'image/svg+xml','/assets/favicon-32.png':'image/png','/assets/apple-touch-icon-180.png':'image/png','/assets/og-1200x630.png':'image/png'};
 const headers = {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const json = (res, code, body) => { res.writeHead(code, headers); res.end(JSON.stringify(body)); };
 async function getBody(req) { let value = ''; for await (const chunk of req) { value += chunk; if (value.length > 65536) throw Object.assign(new Error('Request too large.'),{status:413}); } try { return JSON.parse(value || '{}'); } catch { throw Object.assign(new Error('Request body must be valid JSON.'),{status:400}); } }
-async function getJSON(url) { const response = await fetch(url, {signal:AbortSignal.timeout(12000),headers:{accept:'application/json'}}); if (!response.ok) throw Object.assign(new Error(`Provider returned HTTP ${response.status}`),{status:502}); return response.json(); }
-function parseArray(value) { try { return Array.isArray(value) ? value : JSON.parse(value || '[]'); } catch { return []; } }
-function normalizeMarket(market, event) { return {id:market.id, image:market.image || null, outcomePrices:parseArray(market.outcomePrices), volume24hr:market.volume24hr ?? null, question:market.question, rules:market.description || null, outcomes:parseArray(market.outcomes), closed:market.closed, endDate:market.endDate, conditionId:market.conditionId, eventSlug:event.slug, marketSlug:market.slug, sourceUrl:event.slug ? `https://polymarket.com/event/${encodeURIComponent(event.slug)}` : 'https://polymarket.com/', bestBid:market.bestBid ?? null,bestAsk:market.bestAsk ?? null,lastTradePrice:market.lastTradePrice ?? null, observedAt:new Date().toISOString(),groupItemTitle:market.groupItemTitle||null,tokenIds:parseArray(market.clobTokenIds),volume:Number(market.volumeNum??market.volume)||0,liquidity:Number(market.liquidityNum??market.liquidity)||0,spread:market.spread??null,oneDayPriceChange:market.oneDayPriceChange??null,acceptingOrders:!!market.acceptingOrders,resolutionStatus:market.umaResolutionStatus||null,resolutionSource:market.resolutionSource||null,minOrderSize:Number(market.orderMinSize)||null,tickSize:Number(market.orderPriceMinTickSize)||null,feesEnabled:!!market.feesEnabled,feeRate:Number(market.feeSchedule?.rate)||0,feeTakerOnly:market.feeSchedule?.takerOnly!==false,negRisk:!!market.negRisk}; }
-function normalizeEvent(e,limit){const markets=(e.markets||[]).filter(m=>!m.closed&&m.acceptingOrders!==false).map(m=>normalizeMarket(m,e)).sort(limit<=4?((a,b)=>(Number(b.outcomePrices[0])||0)-(Number(a.outcomePrices[0])||0)||b.volume-a.volume):((a,b)=>b.volume-a.volume)).slice(0,limit);return {id:String(e.id),slug:e.slug,title:e.title,image:e.image||null,description:e.description||null,resolutionSource:e.resolutionSource||null,endDate:e.endDate||null,volume:Number(e.volume)||0,volume24hr:Number(e.volume24hr)||0,liquidity:Number(e.liquidity)||0,tags:(e.tags||[]).map(t=>({label:t.label,slug:t.slug})).slice(0,5),marketCount:(e.markets||[]).filter(m=>!m.closed).length,sourceUrl:`https://polymarket.com/event/${encodeURIComponent(e.slug)}`,observedAt:new Date().toISOString(),markets};}
-async function marketSearch(q) { const url=new URL('https://gamma-api.polymarket.com/public-search'); url.searchParams.set('q',q); url.searchParams.set('limit_per_type','10'); const data=await getJSON(url); return {retrievedAt:new Date().toISOString(), markets:(data.events || []).flatMap(e=>(e.markets || []).map(m=>normalizeMarket(m,e))).slice(0,20)}; }
 // Research is tried twice before it is reported as failed: the AI service sometimes cuts an answer off part-way.
 async function research(question, market) {
  let total={input:0,output:0}, known=true;
@@ -137,28 +114,6 @@ const handler=async(req,res)=>{ try {
  if(!fromAgent && req.method==='GET' && url.pathname==='/api/oauth/authorize') { try { const r=await oauthAuthorize(store,url.searchParams); res.writeHead(302,{Location:r.redirect||`${pubBase}/#/connect/${r.request}`,'Cache-Control':'no-store'}); return res.end(); } catch(e) { return oauthFail(e); } }
  if(!fromAgent && req.method==='POST' && url.pathname==='/api/oauth/token') { try { return json(res,200,await oauthToken(store,await readForm(req))); } catch(e) { return oauthFail(e); } }
  if(url.pathname==='/api/mcp' && !fromAgent) return mcpRoute(req,res,{dispatch:(r,s)=>handler(r,s),resourceMetadataUrl:`${pubBase}/.well-known/oauth-protected-resource`,base:pubBase});
- // The local order sender that comes with the Clue plugin. It authenticates with the person's agent key, not a browser
- // cookie, so the browser checks below do not apply. It can only ask for signatures; it never sends anything to Polymarket from here.
- if(!fromAgent && (url.pathname.startsWith('/api/agent/') || (url.pathname==='/api/pm/sign' && /^Bearer clue_ak_/.test(String(req.headers.authorization||''))))) {
-  const who=await userForToken(store,String(req.headers.authorization||'').replace(/^Bearer /,''));
-  if(!who) return json(res,401,{error:'Add your Clue agent key.'});
-  if(!who.canTrade && !(req.method==='GET' && url.pathname==='/api/agent/wallet')) return json(res,403,{error:'This agent key can only read. Make a key with "Can trade" ticked to let your AI agent trade.'});
-  if(req.method==='GET' && url.pathname==='/api/agent/wallet') return json(res,200,{...await describeWallet(store,who.userId),builderCode:process.env.POLYMARKET_BUILDER_CODE||null});
-  if(req.method==='POST' && url.pathname==='/api/agent/sign') {
-   if(!agentSign.take(who.userId)) return json(res,429,{error:'Too many requests. Try again in a little while.'});
-   const b=await getBody(req); return json(res,200,await signFor(store,sealingKey,who.userId,b.typedData));
-  }
-  if(req.method==='POST' && url.pathname==='/api/pm/sign') {
-   const w=(await describeWallet(store,who.userId)).wallet; if(!w?.enabled) return json(res,403,{error:'Agent wallet is switched off.'});
-   const b=await getBody(req); const check=checkSignRequest(b,w.address);
-   if(!check.ok) return json(res,check.status,{error:check.error});
-   if(!signUser.take(who.userId)) return json(res,429,{error:'Too many requests. Try again in a little while.'});
-   const key=process.env.POLYMARKET_BUILDER_API_KEY,secret=process.env.POLYMARKET_BUILDER_SECRET,passphrase=process.env.POLYMARKET_BUILDER_PASSPHRASE;
-   if(!key||!secret||!passphrase) return json(res,503,{error:'Trading is not switched on yet.'});
-   return json(res,200,builderHeaders(check,{key,secret,passphrase}));
-  }
-  return json(res,404,{error:'Not found'});
- }
  if (!fromAgent && !allowedHosts.includes(req.headers.host)) return json(res,403,{error:'Invalid host'});
  const requestOrigin=hosted ? (checkOrigin(req.headers.origin,publicOrigins) || publicOrigin) : `http://${req.headers.host}`;
  if (!fromAgent && req.method!=='GET' && req.method!=='HEAD' && (hosted ? !checkOrigin(req.headers.origin,publicOrigins) : req.headers.origin !== requestOrigin)) return json(res,403,{error:'Invalid origin'});
@@ -169,93 +124,6 @@ const handler=async(req,res)=>{ try {
  if(url.pathname==='/api/admin/stats'&&req.method==='GET'){const want=process.env.STATS_TOKEN||'';const got=String(req.headers.authorization||'').replace(/^Bearer /,'');const h=(v)=>statsHash('sha256').update(v).digest();if(want.length<32||!timingSafeEqual(h(want),h(got)))return json(res,404,{error:'Not found.'});const n=async(sql)=>{try{const r=await store.get(sql);return Number(r&&r.n)||0;}catch{return null;}};const users=await store.all('SELECT "createdAt" AS c FROM "user"').catch(()=>[]);const byDay={};let first=null;for(const u of users){const d=String(u.c instanceof Date?u.c.toISOString():u.c||'').slice(0,10);if(!d)continue;byDay[d]=(byDay[d]||0)+1;if(!first||d<first)first=d;}return json(res,200,{users:users.length,firstSignup:first,signupsByDay:byDay,usersWithResearch:await n('SELECT count(DISTINCT user_id) AS n FROM research_threads'),researchThreads:await n('SELECT count(*) AS n FROM research_threads'),forecasts:await n('SELECT count(*) AS n FROM forecast_revisions'),tradingAccounts:await n('SELECT count(*) AS n FROM trading_accounts'),agentKeys:await n('SELECT count(*) AS n FROM agent_keys'),usersWithAgents:await n('SELECT count(DISTINCT user_id) AS n FROM agent_keys'),agentTrades:await n('SELECT count(*) AS n FROM agent_trades'),usersWhoTradedViaAgent:await n('SELECT count(DISTINCT user_id) AS n FROM agent_trades'),sharedReports:await n('SELECT count(*) AS n FROM public_reports')});}
  const publicMatch=url.pathname.match(/^\/api\/public\/([a-f0-9-]+)$/);
  if(req.method==='GET' && publicMatch){const item=await store.get('SELECT snapshot, created_at FROM public_reports WHERE id=?',publicMatch[1]);if(!item)return json(res,404,{error:'Shared report unavailable.'}); return json(res,200,{snapshot:JSON.parse(item.snapshot),publishedAt:item.created_at});}
- if(req.method==='GET' && url.pathname==='/api/pm/config') {
-  let wallet=null;
-  if(process.env.CLUE_ORDERS_LIVE_ADDRESSES){ const session=await walletSession(req); if(session?.user?.id) wallet=(await privyWalletRoute(session.user.id)).wallet?.address||null; }
-  return json(res,200,{ordersLive:ordersLiveFor({flag:process.env.CLUE_ORDERS_LIVE,addresses:process.env.CLUE_ORDERS_LIVE_ADDRESSES,wallet}),builderCode:process.env.POLYMARKET_BUILDER_CODE||null});
- }
- if(req.method==='POST' && url.pathname==='/api/pm/sign') {
-  const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in to trade.'});
-  const b=await getBody(req);
-  const mine=await privyWalletRoute(session.user.id);
-  const check=checkSignRequest(b,mine.wallet?.address);
-  if(!check.ok){ console.log('pm-sign refused',check.status,String(b&&b.method).slice(0,8),String(b&&b.path).slice(0,80)); return json(res,check.status,{error:check.error}); }
-  if(!signUser.take(session.user.id)) return json(res,429,{error:'Too many requests. Try again in a little while.'});
-  const key=process.env.POLYMARKET_BUILDER_API_KEY,secret=process.env.POLYMARKET_BUILDER_SECRET,passphrase=process.env.POLYMARKET_BUILDER_PASSPHRASE;
-  if(!key||!secret||!passphrase) return json(res,503,{error:'Trading is not switched on yet.'});
-  return json(res,200,builderHeaders(check,{key,secret,passphrase}));
- }
- if(req.method==='GET' && url.pathname==='/api/markets/by-condition') {
-  if(!marketLookup.take()) return json(res,429,{error:'Too many requests. Try again in a little while.'});
-  return json(res,200,{markets:await marketsByCondition(parseIds(url.searchParams.get('ids')))});
- }
- if(url.pathname==='/api/trading/account') {
-  const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in first.'});
-  const owner=session.user.id;
-  if(req.method==='GET'){
-   let row=await store.get('SELECT wallet, signer FROM trading_accounts WHERE user_id=?',owner);
-   // Not saved yet (set up on another device, or before the server kept it): work it out from the person's own sign-in wallet,
-   // and keep it only if that trading account really exists on Polygon.
-   if(!row){ try { const signer=(await privyWalletRoute(owner)).wallet?.address; const wallet=signer?await findTradingWallet(signer):null;
-     if(wallet){ const now=new Date().toISOString(); await store.run('INSERT INTO trading_accounts (user_id,wallet,signer,created_at,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO NOTHING',owner,wallet,signer,now,now); row={wallet,signer}; } } catch(e){ console.log('trading account lookup failed',String(e.message||e).slice(0,120)); } }
-   return json(res,200,{account:row?{wallet:row.wallet,signer:row.signer||null}:null});
-  }
-  if(req.method==='POST'){
-   const b=await getBody(req); const addr=/^0x[0-9a-fA-F]{40}$/;
-   if(!addr.test(String(b.wallet||''))) return json(res,400,{error:'That does not look like a trading account address.'});
-   const signer=addr.test(String(b.signer||''))?String(b.signer):null; const now=new Date().toISOString();
-   await store.run('INSERT INTO trading_accounts (user_id,wallet,signer,created_at,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET wallet=excluded.wallet, signer=excluded.signer, updated_at=excluded.updated_at',owner,String(b.wallet),signer,now,now);
-   return json(res,200,{ok:true});
-  }
-  return json(res,405,{error:'Method not allowed.'});
- }
- if(req.method==='GET' && url.pathname==='/api/fund/intents/assets') {
-  const o=await intentsOffered();
-  return json(res,200,{limits:await intentsLimits(),assets:o.assets.map(({assetId,chain,chainName,symbol,decimals,price,refundKind})=>({assetId,chain,chainName,symbol,decimals,price,refundKind}))});
- }
- if(req.method==='POST' && url.pathname==='/api/fund/intents/quote') {
-  const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in to add money.'});
-  const b=await getBody(req);
-  const dry=b.dry!==false;
-  if(!fundUser.take(session.user.id)||!fundGlobal.take()||(!dry&&!depositUser.take(session.user.id))) return json(res,429,{error:'Too many requests. Try again in a little while.'});
-  const quoted=await intentsQuote({assetId:String(b.assetId||''),amount:String(b.amount??''),refundTo:String(b.refundTo||''),wallet:String(b.wallet||''),dry});
-  // A real deposit address is noted, so the person can see where the deposit is even after a refresh. A failure here never blocks the deposit.
-  if(!dry) await saveDeposit(store,session.user.id,quoted).catch(e=>console.error('could not note the deposit',e.message));
-  return json(res,200,quoted);
- }
- if(req.method==='POST' && url.pathname==='/api/fund/deposits/track') {
-  const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in to see this.'});
-  if(!depositsUser.take(session.user.id)) return json(res,429,{error:'Too many requests. Try again in a little while.'});
-  const b=await getBody(req); const address=String(b.depositAddress||'').trim();
-  if(!/^[A-Za-z0-9_.:-]{10,120}$/.test(address)) return json(res,400,{error:'That deposit address does not look right.'});
-  return json(res,200,await trackDeposit(store,session.user.id,address,(a)=>intentsStatus(a),(id)=>intentsDescribe(id)));
- }
- if(req.method==='GET' && url.pathname==='/api/fund/deposits') {
-  const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in to see this.'});
-  if(!depositsUser.take(session.user.id)) return json(res,429,{error:'Too many requests. Try again in a little while.'});
-  return json(res,200,{deposits:await listDeposits(store,session.user.id,(address)=>intentsStatus(address))});
- }
- if(req.method==='GET' && url.pathname==='/api/fund/intents/status') {
-  const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in to see this.'});
-  if(!statusUser.take(session.user.id)) return json(res,429,{error:'Too many requests. Try again in a little while.'});
-  return json(res,200,await intentsStatus(url.searchParams.get('deposit')));
- }
- if(req.method==='GET' && url.pathname==='/api/fund/options') return json(res,200,{destination:{symbol:DEST.symbol,chain:'Polygon'},sources:SOURCES.map(({id,label})=>({id,label}))});
- if(req.method==='GET' && url.pathname==='/api/fund/quote') {
-  const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in to get a funding quote.'});
-  if(!fundUser.take(session.user.id)||!fundGlobal.take()) return json(res,429,{error:'Too many quotes. Try again in a little while.'});
-  return json(res,200,await fundingQuote({source:url.searchParams.get('source'),amount:url.searchParams.get('amount'),address:url.searchParams.get('address')}));
- }
- if(url.pathname==='/api/agent-wallet') {
-  if(fromAgent) return json(res,403,{error:'Not allowed.'});
-  const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in first.'});
-  const owner=session.user.id;
-  if(req.method==='GET') return json(res,200,await describeWallet(store,owner));
-  if(req.method==='POST') return json(res,200,await connectWallet(store,sealingKey,owner,await getBody(req)));
-  if(req.method==='PATCH') return json(res,200,await updateWallet(store,owner,await getBody(req)));
-  if(req.method==='DELETE') return json(res,200,{removed:await removeWallet(store,owner)});
-  return json(res,405,{error:'Method not allowed.'});
- }
  const oauthReqMatch=url.pathname.match(/^\/api\/oauth\/request\/([a-f0-9-]{36})$/);
  if((oauthReqMatch && req.method==='GET') || (url.pathname==='/api/oauth/approve' && req.method==='POST')) {
   if(fromAgent) return json(res,403,{error:'Not allowed.'});
@@ -264,35 +132,6 @@ const handler=async(req,res)=>{ try {
    const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in first.'});
    const b=await getBody(req); return json(res,200,await oauthDecide(store,session.user.id,b.id,{approve:b.approve===true,canTrade:b.canTrade===true}));
   } catch(e) { if(e.oauth) return json(res,e.status||400,{error:e.message}); throw e; }
- }
- if(url.pathname==='/api/agent-budget' || url.pathname.startsWith('/api/agent-budget/')) {
-  // Only the signed-in person, on their own device, can confirm, drop, pause or resume a budget. Never an AI.
-  if(fromAgent) return json(res,403,{error:'Not allowed.'});
-  const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in to see this.'});
-  const owner=session.user.id, m=url.pathname.match(/^\/api\/agent-budget\/(confirm|drop|pause|resume)$/);
-  try {
-   if(req.method==='GET' && url.pathname==='/api/agent-budget') return json(res,200,await getBudget(store,owner));
-   if(req.method==='POST' && m){ const b=await getBody(req);
-    if(m[1]==='confirm') return json(res,200,await confirmBudget(store,owner,b.id));
-    if(m[1]==='drop') return json(res,200,await dropPending(store,owner));
-    if(m[1]==='pause') return json(res,200,await pauseBudget(store,owner));
-    if(m[1]==='resume') return json(res,200,await resumeBudget(store,owner)); }
-  } catch(e) { if(e.toolError) return json(res,e.status||400,{error:e.message}); throw e; }
-  return json(res,405,{error:'Method not allowed.'});
- }
- if(url.pathname==='/api/agent-trades' || url.pathname.startsWith('/api/agent-trades/')) {
-  // Trades an AI prepared, approved or declined by the signed-in person on their own device. Never by an AI.
-  if(fromAgent) return json(res,403,{error:'Not allowed.'});
-  const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in to see this.'});
-  const owner=session.user.id, m=url.pathname.match(/^\/api\/agent-trades\/([a-f0-9-]{36})(?:\/(start|decline|result))?$/);
-  try {
-   if(req.method==='GET' && url.pathname==='/api/agent-trades') return json(res,200,{trades:await listWaiting(store,owner)});
-   if(req.method==='GET' && m && !m[2]) return json(res,200,await getTrade(store,owner,m[1]));
-   if(req.method==='POST' && m && m[2]==='start') return json(res,200,await tradeStart(store,owner,m[1]));
-   if(req.method==='POST' && m && m[2]==='decline') return json(res,200,await tradeDecline(store,owner,m[1]));
-   if(req.method==='POST' && m && m[2]==='result') return json(res,200,await tradeFinish(store,owner,m[1],await getBody(req)));
-  } catch(e) { if(e.toolError) return json(res,e.status||400,{error:e.message}); throw e; }
-  return json(res,405,{error:'Method not allowed.'});
  }
  if(url.pathname==='/api/agent-keys' || url.pathname.startsWith('/api/agent-keys/')) {
   // Keys are managed only from the signed-in page, never by an AI agent.
@@ -356,27 +195,6 @@ const handler=async(req,res)=>{ try {
  }
  if(url.pathname.startsWith('/api/world/')&&await worldRoute(req,res,url,{json,getBody}))return;
  if((url.pathname.startsWith('/api/takes')||url.pathname==='/api/leaderboard')&&await takesRoute(req,res,url,{json,getBody,store,market:marketByTicker}))return;
- if(req.method==='GET' && url.pathname==='/api/events') {
-  const q=(url.searchParams.get('q')||'').trim(), tag=(url.searchParams.get('tag')||'').trim();
-  if(q.length>200||!/^[a-z0-9-]*$/.test(tag)) return json(res,400,{error:'Invalid search.'});
-  let events;
-  if(q.length>=2){const u=new URL('https://gamma-api.polymarket.com/public-search');u.searchParams.set('q',q);u.searchParams.set('limit_per_type','24');u.searchParams.set('events_status','active');events=(await getJSON(u)).events||[];}
-  else{const u=new URL('https://gamma-api.polymarket.com/events');u.searchParams.set('limit','28');u.searchParams.set('active','true');u.searchParams.set('closed','false');const sorts={trending:['volume24hr','false'],volume:['volume','false'],new:['startDate','false'],ending:['endDate','true']};const sort=sorts[url.searchParams.get('sort')]||sorts.trending;u.searchParams.set('order',sort[0]);u.searchParams.set('ascending',sort[1]);if(sort[0]==='endDate')u.searchParams.set('end_date_min',new Date().toISOString());if(tag)u.searchParams.set('tag_slug',tag);events=await getJSON(u);}
-  return json(res,200,{retrievedAt:new Date().toISOString(),events:events.map(e=>normalizeEvent(e,4)).filter(e=>e.markets.length)});
- }
- const eventMatch=url.pathname.match(/^\/api\/events\/([a-z0-9-]{1,200})$/);
- if(req.method==='GET' && eventMatch){const u=new URL('https://gamma-api.polymarket.com/events');u.searchParams.set('slug',eventMatch[1]);const list=await getJSON(u);if(!list.length)return json(res,404,{error:'Market not found.'});return json(res,200,{retrievedAt:new Date().toISOString(),event:normalizeEvent(list[0],60)});}
- if(req.method==='GET' && (url.pathname==='/api/book'||url.pathname==='/api/history')) {
-  const token=url.searchParams.get('token')||''; if(!/^\d{10,100}$/.test(token)) return json(res,400,{error:'Invalid market token.'});
-  if(url.pathname==='/api/book'){const depth=Math.min(Math.max(parseInt(url.searchParams.get('depth')||'8',10)||8,1),100);const br=await fetch('https://clob.polymarket.com/book?token_id='+token,{signal:AbortSignal.timeout(12000),headers:{accept:'application/json'}});if(br.status===404)return json(res,200,{retrievedAt:new Date().toISOString(),available:false,bookTime:null,tickSize:null,minOrderSize:null,bids:[],asks:[]});if(!br.ok)throw Object.assign(new Error(`Provider returned HTTP ${br.status}`),{status:502});const d=await br.json();const lv=a=>(a||[]).map(x=>({price:Number(x.price),size:Number(x.size)}));return json(res,200,{retrievedAt:new Date().toISOString(),available:true,bookTime:d.timestamp?new Date(Number(d.timestamp)).toISOString():null,tickSize:d.tick_size??null,minOrderSize:d.min_order_size??null,bids:lv(d.bids).sort((a,b)=>b.price-a.price).slice(0,depth),asks:lv(d.asks).sort((a,b)=>a.price-b.price).slice(0,depth)});}
-  const interval=url.searchParams.get('interval')||'1w'; if(!['1d','1w','1m','max'].includes(interval)) return json(res,400,{error:'Invalid interval.'});
-  const d=await getJSON(`https://clob.polymarket.com/prices-history?market=${token}&interval=${interval}&fidelity=${interval==='1d'?15:interval==='1w'?60:interval==='1m'?240:1440}`);
-  return json(res,200,{retrievedAt:new Date().toISOString(),interval,points:(d.history||[]).map(h=>({t:h.t,p:h.p}))});
- }
- const marketMatch=url.pathname.match(/^\/api\/markets\/(\d+)$/);
- if(req.method==='GET' && url.pathname==='/api/discover') {const data=await getJSON('https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=24&order=volume24hr&ascending=false');return json(res,200,{retrievedAt:new Date().toISOString(),markets:data.map(m=>normalizeMarket(m,{slug:m.events?.[0]?.slug}))});}
- if(req.method==='GET' && marketMatch) { const market=await getJSON(`https://gamma-api.polymarket.com/markets/${marketMatch[1]}`); return json(res,200,{market:normalizeMarket(market,{slug:market.events?.[0]?.slug}), resolutionStatus:market.umaResolutionStatus || null, resolvedAt:market.closedTime || null,retrievedAt:new Date().toISOString()}); }
- if(req.method==='GET' && url.pathname==='/api/markets') { const q=(url.searchParams.get('q')||'').trim(); if(q.length<2 || q.length>200) return json(res,400,{error:'Enter a query between 2 and 200 characters.'}); return json(res,200,await marketSearch(q)); }
  if(req.method==='GET' && url.pathname==='/api/research/allowance') { const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in to see your free research.'}); return json(res,200,await allowance(session.user.id)); }
  if(req.method==='POST' && url.pathname==='/api/research') {
   const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Connect your NEAR wallet to research this question.'});
@@ -416,7 +234,7 @@ const handler=async(req,res)=>{ try {
   if(!row) return json(res,404,{error:'No such research.'});
   return json(res,200,{status:'done',content:row.content,sources:JSON.parse(row.sources),model:row.model,retrievedAt:row.retrieved_at,searchReported:true,researchId:jobMatch[1],allowance:await allowance(owner)});
  }
- if((req.method==='GET'||req.method==='HEAD') && ['/','/app.js','/style.css','/theme.js','/privy.js','/trading.js','/ticket.js','/card.js','/trading-extra.js','/solana.js'].includes(url.pathname)) { const path=url.pathname==='/'?'index.html':url.pathname.slice(1); const content=await readFile(new URL(`./public/${path}`,import.meta.url)); res.writeHead(200,{'Content-Type':path.endsWith('.html')?'text/html; charset=utf-8':path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; img-src 'self' data: blob: https://polymarket-upload.s3.us-east-2.amazonaws.com https://m.world.xyz; style-src 'self'; script-src 'self'; connect-src 'self' https: wss:; frame-src https: blob:; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"}); return res.end(req.method==='HEAD'?undefined:content); }
+ if((req.method==='GET'||req.method==='HEAD') && ['/','/app.js','/style.css','/theme.js','/privy.js','/card.js','/solana.js'].includes(url.pathname)) { const path=url.pathname==='/'?'index.html':url.pathname.slice(1); const content=await readFile(new URL(`./public/${path}`,import.meta.url)); res.writeHead(200,{'Content-Type':path.endsWith('.html')?'text/html; charset=utf-8':path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; img-src 'self' data: blob: https://polymarket-upload.s3.us-east-2.amazonaws.com https://m.world.xyz; style-src 'self'; script-src 'self'; connect-src 'self' https: wss:; frame-src https: blob:; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"}); return res.end(req.method==='HEAD'?undefined:content); }
  if(req.method==='GET' && ['/fonts/geist-latin-wght-normal.woff2','/fonts/geist-mono-latin-wght-normal.woff2'].includes(url.pathname)) {const content=await readFile(new URL('./public'+url.pathname,import.meta.url));res.writeHead(200,{'Content-Type':'font/woff2','Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'});return res.end(content);}
  if(req.method==='GET' && ASSET_TYPES[url.pathname]) {const content=await readFile(new URL('./public'+url.pathname,import.meta.url));res.writeHead(200,{'Content-Type':ASSET_TYPES[url.pathname],'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});return res.end(content);}
  json(res,404,{error:'Not found'});

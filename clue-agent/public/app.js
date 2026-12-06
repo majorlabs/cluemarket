@@ -3,17 +3,9 @@
 
 const $ = (id) => document.getElementById(id);
 const app = $("app");
-const IMG_HOST = "polymarket-upload.s3.us-east-2.amazonaws.com";
-const CATEGORIES = [
-  ["Trending", ""], ["Politics", "politics"], ["Sports", "sports"], ["Crypto", "crypto"],
-  ["Economy", "economy"], ["Finance", "finance"], ["Tech", "tech"], ["Culture", "culture"], ["World", "world"],
-];
-const EXAMPLES = [
-  "Will the Fed cut rates at its next meeting?",
-  "Who is likely to win the next UK general election?",
-  "Will Bitcoin reach a new all-time high this year?",
-  "How close is AGI, according to credible sources?",
-];
+
+
+
 
 let user = null;
 let navToken = 0;
@@ -33,12 +25,12 @@ function el(tag, attrs, ...kids) {
 }
 const kids = (...a) => a.flat().filter((x) => x != null && x !== false);
 const pct = (p, d = 0) => (p == null || !Number.isFinite(Number(p)) ? "—" : `${(Number(p) * 100).toFixed(Number(p) > 0 && Number(p) < 0.01 ? 1 : d)}%`);
-const money = (n) => (!n ? "$0" : n >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `$${Math.round(n / 1e3)}K` : `$${Math.round(n)}`);
+
 const when = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "unavailable");
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "no end date");
-const ended = (iso) => iso && new Date(iso).getTime() < Date.now();
-function safeImg(url) { try { const u = new URL(url); return u.protocol === "https:" && u.hostname === IMG_HOST ? u.href : null; } catch { return null; } }
-function safeLink(url, fallback = "https://polymarket.com/") { try { const u = new URL(url); return u.protocol === "https:" ? u.href : fallback; } catch { return fallback; } }
+
+
+
 async function api(path, opts) {
   const r = await fetch(path, opts);
   let d = {};
@@ -47,11 +39,7 @@ async function api(path, opts) {
   return d;
 }
 const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-function thumb(m, cls = "") {
-  const src = safeImg(m.image);
-  if (src) { const i = el("img", { class: `thumb ${cls}`, src, alt: "", loading: "lazy", width: 44, height: 44 }); i.onerror = () => i.replaceWith(el("div", { class: `thumb ph ${cls}`, text: (m.title || m.question || "?")[0] })); return i; }
-  return el("div", { class: `thumb ph ${cls}`, text: (m.title || m.question || "?")[0] });
-}
+
 // The AI's answer arrives with light formatting marks (## headings, **bold**, - lists). Show them as formatting.
 // Everything is built from text nodes and a few fixed elements: nothing the AI writes can become HTML, and only links the search returned are clickable.
 function renderAnswer(target, text, allowed) {
@@ -76,7 +64,7 @@ function renderAnswer(target, text, allowed) {
   }
   flushPara(); flushList();
 }
-function linkify(target, text, allowed) { target.replaceChildren(); appendLinked(target, text, allowed); }
+
 function appendLinked(target, text, allowed, short = false) {
   const ok = allowed ? new Set(allowed.map((u) => { try { const x = new URL(u); return (x.origin + x.pathname.replace(/\/+$/, '')).toLowerCase(); } catch { return ''; } })) : null;
   let last = 0;
@@ -100,10 +88,7 @@ function sourceChips(urls) {
 const errBox = (title, detail, retry) => el("div", { class: "err-box", role: "alert" }, el("strong", { text: title }), el("p", { text: detail }), retry && el("button", { class: "btn small", style: "margin-top:10px", onclick: retry, text: "Try again" }));
 
 /* ---------- shell ---------- */
-function buildCategories(active) {
-  const nav = $("categories");
-  nav.replaceChildren(...CATEGORIES.map(([label, tag]) => el("a", { href: tag ? `#/?tag=${tag}` : "#/", "aria-current": String(active === tag) }, label)));
-}
+
 function setNav(name) {
   document.querySelectorAll("[data-nav]").forEach((a) => (a.dataset.nav === name ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   $("categories").hidden = name !== "board";
@@ -133,72 +118,17 @@ function openAccountDialog(message) {
   if (!dialog.open) dialog.showModal();
 }
 let privyLoading = null;
-let tradingLoading = null, tradingSetup = null;   // tradingSetup: the trading account for the signed-in user (balance null until read)
-// Trading setup is remembered on this device so a refresh does not ask again. Only two public addresses are kept, never keys.
-// Setting up again is harmless: the trading account's address comes from the user's wallet, so it is the same one, not a new one.
-const setupKey = (id) => `clue-trading-setup:${id}`;
-const isAddr = (a) => /^0x[0-9a-fA-F]{40}$/.test(String(a || ""));
-function savedSetup(id) {
-  try {
-    const d = JSON.parse(localStorage.getItem(setupKey(id)) || "null");
-    return d && isAddr(d.wallet) ? { signer: isAddr(d.signer) ? d.signer : null, wallet: d.wallet, approved: true, balance: null } : null;
-  } catch { return null; }
-}
-function rememberSetup(id, t) {
-  try { localStorage.setItem(setupKey(id), JSON.stringify({ signer: t.signer, wallet: t.wallet })); } catch { /* private window: the server still knows */ }
-  post("/api/trading/account", { wallet: t.wallet, signer: t.signer }).catch(() => {});   // so a new phone or a cleared browser does not ask again
-}
-// Trading set up before the server kept it lives only on this device. Send it up once, so the person's AI and their other
-// devices can see the same trading account. Only the two public addresses go, as when it was first set up.
-let setupSynced = null;
-function syncSavedSetup() {
-  if (!user || setupSynced === user.id) return;
-  setupSynced = user.id;
-  const saved = savedSetup(user.id);
-  if (saved) api("/api/trading/account").then((d) => { if (!d.account) post("/api/trading/account", { wallet: saved.wallet, signer: saved.signer }).catch(() => {}); }).catch(() => {});
-}
-let accountLookup = { id: null, state: null };
-// A person's cash is the pUSD their trading account holds on Polygon. Anyone can read it from a public server: no sign-in step, so it shows at once.
-const CHAIN_READERS = ["https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org", "https://1rpc.io/matic"];
-async function readCashRaw(wallet) {
-  const call = window.ClueTicket.cashCall(wallet); if (!call) return null;
-  for (const url of CHAIN_READERS) {
-    try {
-      const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [call, "latest"] }), signal: AbortSignal.timeout(8000) });   // a server that stalls is skipped, not waited on
-      const raw = (await r.json()).result;
-      if (window.ClueTicket.cashParse(raw) !== null) return raw;
-    } catch { /* try the next server */ }
-  }
-  return null;
-}
-const readCash = async (wallet) => window.ClueTicket.cashParse(await readCashRaw(wallet));
-const readCashUnits = async (wallet) => window.ClueTicket.cashUnits(await readCashRaw(wallet));   // asking the server whether this person already set up trading
-let tradingScript = null;
-function loadTradingScript() {
-  // Just the trading code, with no sign-in window. Enough for reading deposit addresses.
-  tradingScript ||= new Promise((resolve, reject) => {
-    const s = el("script", { src: "/trading.js" });
-    s.onload = resolve; s.onerror = () => reject(new Error("Could not load trading. Check your connection and try again."));
-    document.head.append(s);
-  }).catch((e) => { tradingScript = null; throw e; });
-  return tradingScript;
-}
-// The add-on that grants the one permission multi-outcome markets need (trading-extra-client.js).
-let tradingExtra = null;
-function loadTradingExtra() {
-  tradingExtra ||= new Promise((resolve, reject) => { const s = el("script", { src: "/trading-extra.js" }); s.onload = resolve; s.onerror = () => reject(new Error("Could not load trading. Check your connection and try again.")); document.head.append(s); }).catch((e) => { tradingExtra = null; throw e; });
-  return tradingExtra;
-}
-async function ensurePermissions(say = () => {}) {
-  const wallet = await myTradingWallet().catch(() => null);
-  if (!wallet) return { ok: true };
-  await loadTradingExtra();
-  return window.clueTradingExtra.ensureNegRisk(wallet, () => say("Adding a trading permission this market needs (one time)…"));
-}
-function loadTrading() {
-  tradingLoading ||= (async () => { await loadPrivy(); await loadTradingScript(); })().catch((e) => { tradingLoading = null; throw e; });
-  return tradingLoading;
-}
+
+
+
+
+
+
+
+
+
+
+
 function loadPrivy() {
   // The Privy bundle is large, so it loads only when someone chooses Privy.
   privyLoading ||= (async () => {
@@ -244,7 +174,7 @@ window.clueSignIn = async () => {
 };
 async function refreshAccount() {
   try { user = (await api("/api/wallet/session"))?.user || null; } catch { user = null; }
-  drawAccountButton(); syncSavedSetup(); if (user) startBudgetRunner();
+  drawAccountButton();
   document.dispatchEvent(new CustomEvent("clue:account"));
   if (user && String(user.id).startsWith("privy:")) { try { const d = await api("/api/privy/wallet"); if (d.solana || d.wallet) { myWallet = d.solana || d.wallet; drawAccountButton(); } } catch { /* the button says Account until it is known */ } }
   if (!user) myWallet = null;
@@ -252,11 +182,7 @@ async function refreshAccount() {
 // What the header shows for a signed-in person: a small avatar and a short address. Never an email.
 let myWallet = null;
 const avatarColor = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return `linear-gradient(135deg, hsl(${h} 80% 60%), hsl(${(h + 50) % 360} 80% 45%))`; };
-function accountLabel() {
-  if (!user) return "Sign in";
-  if (String(user.id).startsWith("privy:")) return myWallet ? shortName(myWallet.address) : "Account";
-  return shortName(user.name || "Account");
-}
+
 // Signed out: a "Sign in" button. Signed in: just a round profile icon. The address and the sign-out are inside the menu behind it.
 const PROFILE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 function drawAccountButton() {
@@ -269,10 +195,10 @@ function drawAccountButton() {
   b.setAttribute("aria-label", "Your account"); b.title = "Your account";
 }
 function openAccountMenu() {
-  const addr = myWallet ? myWallet.address : (String(user.id).startsWith("near:") ? user.name : null);
+  const addr = myWallet ? myWallet.address : null;
   dialog.replaceChildren(
     el("h2", { text: "Your account" }),
-    addr ? el("div", { class: "acct-addr" }, el("span", { class: "label", text: String(user.id).startsWith("near:") ? "Account" : myWallet?.madeForYou ? "Your Clue wallet" : "Your wallet" }), el("code", { text: addr }),
+    addr ? el("div", { class: "acct-addr" }, el("span", { class: "label", text: myWallet?.madeForYou ? "Your Clue wallet" : "Your wallet" }), el("code", { text: addr }),
       el("button", { class: "btn small", type: "button", text: "Copy", onclick: async (ev) => { try { await navigator.clipboard.writeText(addr); ev.currentTarget.textContent = "Copied"; } catch { ev.currentTarget.textContent = "Select and copy"; } } })) : null,
     el("div", { class: "actions", style: "flex-direction:column;align-items:stretch;margin-top:14px" },
       el("a", { class: "btn", href: "#/portfolio", text: "Portfolio", onclick: () => dialog.close() }),
@@ -316,7 +242,7 @@ async function openAssistants(fresh) {
     el("details", { class: "mcp-adv", open: Boolean(fresh?.token) }, el("summary", { text: "Advanced: connect with a key" }),
     el("p", { class: "muted", text: "Use Clue from Claude, ChatGPT, Codex, Cursor or any AI agent app that supports connectors. Your agent can search markets, run research with your free daily allowance, save calls to your Journal, read your Portfolio and make PnL cards. With trading allowed, it can prepare trades that you approve. It can never move money out." }),
     shown,
-    snippet("Claude Code plugin (research and trading)", `export CLUE_KEY=${key}\nclaude plugin marketplace add majorlabs/cluemarket\nclaude plugin install clue@clue`),
+    snippet("Claude Code plugin", `export CLUE_KEY=${key}\nclaude plugin marketplace add majorlabs/cluemarket\nclaude plugin install clue@clue`),
     snippet("Claude Code (research only)", `claude mcp add --transport http clue ${MCP_URL} --header "Authorization: Bearer ${key}"`),
     snippet("Codex (~/.codex/config.toml)", `[mcp_servers.clue]\nurl = "${MCP_URL}"\nhttp_headers = { "Authorization" = "Bearer ${key}" }`),
     snippet("Cursor and others (mcp.json)", JSON.stringify({ mcpServers: { clue: { url: MCP_URL, headers: { Authorization: `Bearer ${key}` } } } }, null, 2)),
@@ -337,11 +263,10 @@ async function signOut() {
   dialog.close();
   try { await post("/api/wallet/disconnect", {}); } catch { /* session may already be gone */ }
   await forgetPrivy();
-  tradingSetup = null;
   await refreshAccount();
   if (location.hash.startsWith("#/saved")) route();
 }
-const shortName = (s = "") => (s.length > 18 ? `${s.slice(0, 8)}…${s.slice(-6)}` : s);
+
 $("account-open").addEventListener("click", async () => {
   if (!user) return openAccountDialog();
   openAccountMenu();
@@ -505,10 +430,7 @@ const CAT_LABEL = { crypto: "Crypto", culture: "Culture", economics: "Economy", 
 const usd2 = (n) => `$${Number(n || 0).toFixed(2)}`;
 const signedUsd = (n) => `${n >= 0 ? "+" : "−"}$${Math.abs(n).toFixed(2)}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-function venueSwitch(where, cur) {
-  const to = where === "portfolio" ? { solana: "#/portfolio", polygon: "#/portfolio/polymarket" } : { solana: "#/", polygon: "#/board" };
-  return el("nav", { class: "venue", "aria-label": "Which markets" }, el("a", { href: to.solana, "aria-current": cur === "solana" ? "page" : null, text: "Solana · World" }), el("a", { href: to.polygon, "aria-current": cur === "polygon" ? "page" : null, text: "Polygon · Polymarket" }));
-}
+
 // The signed-in person's Solana address. Privy restores it a moment after the page opens, so wait a little.
 async function solAddress(ms = 0) {
   if (user && String(user.id).startsWith("privy:")) { try { await loadPrivy(); } catch { /* sign-in unavailable */ } }
@@ -999,106 +921,11 @@ async function connectView(id) {
 }
 
 /* ---------- sending an AI's trade from this device: the same checks and order as a trade placed by hand ---------- */
-async function sendAgentTrade(t, say = () => {}) {
-  say("Checking you can trade from here…");
-  const geo = await window.ClueTicket.checkGeoblock().catch(() => ({ state: "unknown" }));
-  if (geo.state === "blocked") return { status: "blocked", error: "Polymarket does not take orders from where you are right now, so nothing was sent." };
-  const wallet = await myTradingWallet().catch(() => null);
-  if (!wallet) return { status: "setup", error: "Set up trading on this account first: open any market and follow the steps." };
-  try { await post(`/api/agent-trades/${t.id}/start`, {}); } catch (e) { return { status: "gone", error: e.message }; }
-  let res;
-  try {
-    const cfg = await api("/api/pm/config").catch(() => ({ ordersLive: false, builderCode: null }));
-    say("Opening your trading account…"); await loadTrading();
-    if (cfg.ordersLive) { const perm = await ensurePermissions(say); if (!perm.ok) { res = { ok: false, sent: false, error: perm.error, detail: perm.detail }; } }
-    if (!res) res = await window.clueTrading.order({ assetId: t.tokenId, spend: t.amount, maxPrice: t.maxPrice, builderCode: cfg.builderCode, send: cfg.ordersLive, onStep: (st) => say({ account: "Opening your trading account…", sign: "Signing with your wallet…", send: "Sending your order…", match: "Matching with sellers…" }[st] || "Working…") });
-  } catch (e) { res = { ok: false, sent: false, error: e.message || "The order could not be placed." }; }
-  const status = !res.ok ? "failed" : !res.sent ? "checked" : res.filled ? "filled" : "unfilled";
-  const why = [res.error || res.note, res.detail ? `(${res.detail})` : ''].filter(Boolean).join(' ');
-  try { await post(`/api/agent-trades/${t.id}/result`, { status, shares: res.shares, paid: res.paid, avgPrice: res.avgPrice, orderId: res.orderId, message: why }); } catch { /* the result still shows here */ }
-  return { status, ...res, why };
-}
 
-// While Clue is open, trades the AI queued inside the person's confirmed budget go from this device, one at a time, with no tap.
-let budgetRunner = null, budgetActive = false, budgetCheckedAt = 0;
-function startBudgetRunner() {
-  if (budgetRunner) return;
-  budgetRunner = setInterval(async () => {
-    if (!user || document.hidden) return;
-    try {
-      if (Date.now() - budgetCheckedAt > 60000) { budgetCheckedAt = Date.now(); budgetActive = Boolean((await api("/api/agent-budget")).budget?.active); }
-      if (!budgetActive) return;
-      const { trades } = await api("/api/agent-trades");
-      const next = trades.find((x) => x.status === "auto");
-      if (!next) return;
-      clearInterval(budgetRunner); budgetRunner = null;                     // one at a time
-      const toast = el("div", { class: "agent-toast", role: "status", "aria-live": "polite" }, el("b", { text: `Your AI: buying ${next.outcome}, $${Number(next.amount).toFixed(2)}` }), el("span", { class: "muted small", text: next.question || "" }));
-      document.body.append(toast);
-      const r = await sendAgentTrade(next, (m) => { toast.lastChild.textContent = m; });
-      if (r.status === "blocked" || r.status === "setup") { budgetActive = false; budgetCheckedAt = Date.now() + 9 * 60000; }   // say it once, then wait ten minutes
-      toast.lastChild.textContent = r.status === "filled" ? `Filled: ${Number(r.shares).toFixed(2)} shares for $${Number(r.paid).toFixed(2)}.` : r.error || r.note || "Not filled. Nothing was bought.";
-      setTimeout(() => toast.remove(), 9000);
-    } catch { /* try again on the next tick */ }
-    finally { if (!budgetRunner) startBudgetRunner(); }
-  }, 5000);
-}
 
-/* ---------- budget: confirm the trading budget the person asked their AI for ---------- */
-async function budgetView(id) {
-  const card = el("section", { class: "card connect-card" });
-  app.replaceChildren(card);
-  if (!user) {
-    card.replaceChildren(el("h1", { text: "Confirm your budget" }), el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: () => openAccountDialog("Sign in to confirm your budget.") }));
-    document.addEventListener("clue:account", () => { if (location.hash.startsWith("#/budget/")) route(); }, { once: true });
-    return;
-  }
-  let d; try { d = await api("/api/agent-budget"); } catch (e) { card.replaceChildren(el("p", { class: "err", text: e.message })); return; }
-  const p = d.budget?.pending;
-  if (!p || p.id !== id) { card.replaceChildren(el("h1", { text: "Nothing to confirm" }), el("p", { class: "muted", text: "This budget request was already confirmed, dropped or replaced. Ask your AI again if you want to change it." }), el("a", { class: "btn small", href: "#/agents", text: "Open Agents" })); return; }
-  const row = (k, v) => el("div", { class: "tk-row" }, el("span", { class: "muted", text: k }), el("b", { class: "num", text: v }));
-  const msg = el("p", { class: "err", role: "alert" });
-  const act = async (path, ev) => { card.querySelectorAll("button").forEach((b) => { b.disabled = true; }); try { await post(path, { id }); location.hash = "#/agents"; } catch (e) { msg.textContent = e.message; card.querySelectorAll("button").forEach((b) => { b.disabled = false; }); } };
-  card.replaceChildren(el("h1", { text: "Confirm your AI's budget" }),
-    el("p", { class: "muted", text: "You asked your AI for this budget. Once you confirm, trades inside it go from your own device while Clue is open, without asking each time. Anything outside it still needs your Approve." }),
-    el("div", { class: "approve-box" }, row("Most per trade", `$${Number(p.perTrade).toFixed(2)}`), row("Most per day", `$${Number(p.perDay).toFixed(2)}`), p.note ? row("Your note", p.note) : null),
-    el("div", { class: "connect-actions" }, el("button", { class: "btn primary", type: "button", text: "Confirm budget", onclick: (ev) => act("/api/agent-budget/confirm", ev) }), el("button", { class: "btn", type: "button", text: "Not now", onclick: (ev) => act("/api/agent-budget/drop", ev) })),
-    msg, el("p", { class: "muted small", text: "Your AI can lower or pause the budget from the chat. Only you can raise it, here." }));
-}
 
 /* ---------- approve: a trade an AI prepared, approved here and sent from this device ---------- */
-async function approveView(id) {
-  const card = el("section", { class: "card connect-card" });
-  app.replaceChildren(card);
-  if (!user) {
-    card.replaceChildren(el("h1", { text: "Approve a trade" }), el("p", { class: "muted", text: "Sign in to see the trade your AI prepared." }), el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: () => openAccountDialog("Sign in to approve your trade.") }));
-    document.addEventListener("clue:account", () => { if (location.hash.startsWith("#/approve/")) route(); }, { once: true });
-    return;
-  }
-  card.replaceChildren(el("p", { class: "loading", role: "status", text: "Opening the trade…" }));
-  let t;
-  try { t = await api(`/api/agent-trades/${encodeURIComponent(id)}`); } catch (e) { card.replaceChildren(el("h1", { text: "Trade not found" }), el("p", { class: "muted", text: e.message })); return; }
-  const usd = (n) => `$${Number(n).toFixed(2)}`, cents = (p) => `${(p * 100).toFixed(1).replace(/\.0$/, "")}¢`;
-  const row = (k, v) => el("div", { class: "tk-row" }, el("span", { class: "muted", text: k }), el("b", { class: "num", text: v }));
-  const out = el("div", { class: "approve-out", role: "status", "aria-live": "polite" });
-  const summary = [el("h1", { text: "Approve this trade?" }), el("p", { class: "muted", text: "Your AI prepared this trade. Nothing is bought until you approve it here. The order goes from this device, with your own trading account." }),
-    el("div", { class: "approve-box" }, row("Buy", t.outcome || "—"), el("p", { class: "approve-q", text: t.question || "" }), row("Spend", usd(t.amount)), row("Worst price", `${cents(t.maxPrice)} a share`), row("You get, at least", `${(t.amount / t.maxPrice).toFixed(2)} shares`)),
-    el("p", { class: "muted small", text: "All or nothing: if it cannot fill completely at that price, nothing is bought and no money is spent." })];
-  const ended = { filled: "Done. It filled.", unfilled: "It did not fill at that price. Nothing was bought.", failed: "It did not go through. Nothing was bought.", declined: "You declined this trade.", expired: "This trade expired before it was approved.", checked: "Checked. Real orders are not switched on for this account, so nothing was sent.", sending: "This trade is being sent." };
-  if (t.status !== "pending" && t.status !== "auto") { card.replaceChildren(...summary.slice(0, 1), el("div", { class: "approve-box" }, row("Buy", t.outcome || "—"), el("p", { class: "approve-q", text: t.question || "" }), row("Spend", usd(t.amount))), el("p", { text: ended[t.status] || t.status }), t.eventSlug ? el("a", { class: "btn small", href: `#/event/${encodeURIComponent(t.eventSlug)}`, text: "Open the market" }) : null); return; }
-  const approveBtn = el("button", { class: "btn primary", type: "button", text: `Approve ${usd(t.amount)}` });
-  const declineBtn = el("button", { class: "btn", type: "button", text: "Decline" });
-  const say = (cls, text, ...more) => { out.className = `approve-out ${cls}`; out.replaceChildren(el("p", { text }), ...more); };
-  declineBtn.onclick = async () => { approveBtn.disabled = declineBtn.disabled = true; try { await post(`/api/agent-trades/${t.id}/decline`, {}); say("muted", "Declined. Nothing was bought. You can tell your AI."); } catch (e) { say("err", e.message); } };
-  approveBtn.onclick = async () => {
-    approveBtn.disabled = declineBtn.disabled = true;
-    const r = await sendAgentTrade(t, (m) => say("muted", m));
-    if (r.status === "blocked" || r.status === "setup") { say("err", r.error, r.status === "setup" && t.eventSlug ? el("a", { class: "btn small", href: `#/event/${encodeURIComponent(t.eventSlug)}`, text: "Open the market" }) : null); approveBtn.disabled = declineBtn.disabled = false; return; }
-    if (r.status === "filled") say("ok", `Done. You bought ${Number(r.shares).toFixed(2)} shares for ${usd(r.paid)}. Your AI can see it now.`, el("a", { class: "btn small", href: "#/portfolio", text: "See your Portfolio" }));
-    else if (r.status === "checked") say("muted", ended.checked);
-    else say("err", r.error || (r.status === "unfilled" ? r.note || ended.unfilled : ended.failed), r.detail ? el("small", { class: "err-detail", text: `(${r.detail})` }) : null);
-  };
-  card.replaceChildren(...summary, el("div", { class: "connect-actions" }, approveBtn, declineBtn), out, el("p", { class: "muted small", text: `Expires ${new Date(t.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.` }));
-}
+
 
 /* ---------- agents: use Clue from an AI agent, and let it trade within your limits ---------- */
 function agentsView() {
@@ -1122,574 +949,27 @@ function agentsView() {
 }
 
 /* ---------- portfolio: what a person holds, and how it is doing ---------- */
-// Everything here is read from Polymarket's public data service for the person's own trading account (no sign-in step, so it is quick),
-// and the cash from the chain. Nothing is sent anywhere and nothing is changed by looking.
-const DATA_API = "https://data-api.polymarket.com/v2";
-const pfUsd = (n) => `${n < 0 ? "−" : ""}$${Math.abs(n).toFixed(2)}`;
-const pfSigned = (n) => `${n >= 0 ? "+" : "−"}$${Math.abs(n).toFixed(2)}`;
-const pfPct = (n) => `${n >= 0 ? "+" : "−"}${Math.abs(n * 100).toFixed(1)}%`;
-const pfCents = (p) => `${(p * 100).toFixed(1).replace(/\.0$/, "")}¢`;
-async function dataGet(path) {
-  const r = await fetch(`${DATA_API}${path}`, { headers: { accept: "application/json" } });
-  if (!r.ok) throw new Error("Polymarket's data is not answering right now. Try again in a minute.");
-  return r.json();
-}
-async function myTradingWallet() {
-  if (tradingSetup && isAddr(tradingSetup.wallet)) return tradingSetup.wallet;
-  const saved = user ? savedSetup(user.id) : null; if (saved) return saved.wallet;
-  try { const d = await api("/api/trading/account"); return d.account && isAddr(d.account.wallet) ? d.account.wallet : null; } catch { return null; }
-}
-// Waiting orders need the person's wallet to sign in to Polymarket, so they are read only when asked, and kept for the visit.
-let ordersCache = null;   // { user, orders, titles, at }
-async function portfolioView(stale) {
-  const T = window.ClueTicket;
-  if (!user) {
-    app.replaceChildren(el("div", { class: "card empty" }, el("h2", { text: "Your portfolio" }), el("p", { class: "muted", text: "Sign in to see what you hold and how it is doing." }), el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: () => openAccountDialog("Sign in to see your portfolio.") })));
-    document.addEventListener("clue:account", () => { if (location.hash.startsWith("#/portfolio")) route(); }, { once: true });
-    return;
-  }
-  app.replaceChildren(el("p", { class: "loading", role: "status", text: "Opening your portfolio…" }));
-  const wallet = await myTradingWallet();
-  if (stale()) return;
-  if (!wallet) {
-    app.replaceChildren(el("div", { class: "card empty" }, el("h2", { text: "Your portfolio" }), el("p", { class: "muted", text: "Set up trading on any market and make your first call. Your positions show up here." }), el("a", { class: "btn primary", href: "#/", text: "Find a market" })));
-    return;
-  }
-  const root = el("div", { class: "pf-root" });
-  const summary = el("div", { class: "pf-summary" });
-  const claimAll = el("div", { class: "pf-claimall" }), claimAllPanel = el("div", { class: "claim-panel" });
-  const body = el("div", { class: "pf-body" });
-  let tab = "positions", positions = null, history = null, cash = null, failed = "";
-  let orders = null, ordersError = null, titles = {}, ordersLoading = false;           // open orders are read only when the tab is opened
 
-  const stat = (label, value, tone = "", note) => el("div", { class: `card pf-stat ${tone}` }, el("small", { class: "muted", text: label }), el("b", { class: "num", text: value }), note ? el("small", { class: "muted", text: note }) : null);
-  function drawSummary() {
-    const t = T.portfolioTotals(positions || []);
-    const total = (cash || 0) + t.value + t.toClaim;
-    summary.replaceChildren(
-      stat("Total", positions || cash !== null ? pfUsd(total) : "…", "big"),
-      stat("Cash", cash === null ? "…" : pfUsd(cash)),
-      stat("In calls", pfUsd(t.value), "", `${t.open} position${t.open === 1 ? "" : "s"}`),
-      stat("Open profit", pfSigned(t.openPnl), t.openPnl > 0 ? "pos" : t.openPnl < 0 ? "neg" : ""),
-      ...(t.toClaim > 0 ? [stat("Waiting for you", pfUsd(t.toClaim), "pos")] : []));
-    const claimable = (positions || []).filter((p) => ["won", "partial"].includes(T.positionState(p)) && T.claimId(p));
-    claimAll.replaceChildren(...(claimable.length > 1 ? [el("button", { class: "btn primary", type: "button", text: `Claim all · ${pfUsd(claimable.reduce((s, p) => s + T.positionNumbers(p).value, 0))}`, onclick: (ev) => { ev.currentTarget.hidden = true; claimPositions(claimable, claimAllPanel); } }), claimAllPanel] : []));
-  }
 
-  // Claims one or more ended markets, one after the other, with live steps. Ends with a plain result, then the page reloads its numbers.
-  async function claimPositions(list, into) {
-    const ids = [...new Set(list.map((p) => T.claimId(p)).filter(Boolean))];
-    const total = list.reduce((sum, p) => sum + T.positionNumbers(p).value, 0);
-    if (!ids.length) { into.replaceChildren(el("p", { class: "status err", text: "That call cannot be claimed." })); return; }
-    const pr = progress([{ id: "load", label: "Getting ready" }, { id: "account", label: "Opening your trading account" }, { id: "sign", label: "Signing with your wallet" }, { id: "confirm", label: ids.length > 1 ? "Collecting your winnings…" : "Collecting your winnings" }]);
-    into.replaceChildren(pr.node); pr.advance("load");
-    try { await loadTrading(); } catch (e) { pr.fail("load"); into.append(el("p", { class: "status err", text: e.message })); return; }
-    for (let i = 0; i < ids.length; i++) {
-      const r = await window.clueTrading.claim({ conditionId: ids[i], onStep: (s) => pr.advance(s) });
-      if (!r.ok) { pr.fail(); into.append(el("div", { class: "ending bad" }, el("span", { class: "ending-i", "aria-hidden": "true", text: "✕" }), el("b", { text: i ? `Claimed ${i} of ${ids.length}, then stopped` : "Not claimed" })), el("p", { text: r.error }), r.detail ? el("small", { class: "err-detail", text: `(${r.detail})` }) : null); return; }
-      if (i < ids.length - 1) pr.advance("account");
-    }
-    pr.finish();
-    into.append(el("div", { class: "ending ok" }, el("span", { class: "ending-i", "aria-hidden": "true", text: "✓" }), el("b", { text: `Done. ${pfUsd(total)} is in your cash.` })));
-    setTimeout(() => load(true), 6000);                                              // the data service and the chain catch up a moment later
-  }
 
-  // Sell a call before it ends: pick how many shares, see what you get, confirm. All-or-nothing at no less than the price floor shown.
-  function openSell(p, into) {
-    const n = T.positionNumbers(p), owned = Math.floor(n.shares * 100) / 100;
-    const amount = el("input", { class: "tk-input num", type: "number", inputmode: "decimal", min: "0.01", step: "0.01", max: String(owned), value: String(owned), "aria-label": "Shares to sell" });
-    const est = el("div"), go = el("button", { class: "btn primary", type: "button", text: "Sell" });
-    let book = null, plan = null;                                                    // book: the buyers waiting now; plan: what this sale would get
-    const shares = () => Math.min(owned, Math.floor(Number(amount.value || 0) * 100) / 100);
-    // Walk down the buyers, best price first, the way the sale fills. The floor sits 2¢ under the last price it reaches.
-    const walk = (k) => {
-      let left = k, got = 0, last = 0;
-      for (const lv of book.bids) { if (left <= 0) break; const take = Math.min(left, lv.size); got += take * lv.price; left -= take; last = lv.price; }
-      return left > 1e-9 ? null : { got, floor: Math.max(0.01, Math.round((last - 0.02) * 100) / 100) };
-    };
-    const row = (label, value, tone = "") => el("div", { class: "tk-row" }, el("span", { class: "muted", text: label }), el("b", { class: `num ${tone}`, text: value }));
-    const draw = () => {
-      const k = shares(); plan = null; go.disabled = true; go.textContent = k > 0 ? `Sell ${k.toFixed(2)} shares` : "Sell";
-      if (!book) { est.replaceChildren(el("p", { class: "muted small", text: "Reading the buyers' prices…" })); return; }
-      if (!book.available || !book.bids.length) { est.replaceChildren(el("p", { class: "status err", text: "Nobody is buying this outcome right now, so it cannot be sold yet. Try again later." })); return; }
-      const min = Number(book.minOrderSize) || 0;
-      if (k > 0 && min && k < min && owned >= min) { est.replaceChildren(el("p", { class: "status err", text: `The smallest sale on this market is ${min} shares.` })); return; }
-      const w = k > 0 ? walk(k) : null;
-      if (k > 0 && !w) { est.replaceChildren(el("p", { class: "status err", text: "There are not enough buyers right now for that many shares. Try fewer." })); return; }
-      const part = n.shares > 0 ? k / n.shares : 0, got = w ? w.got : 0, pnl = got - n.paid * part;
-      plan = w && { shares: k, floor: w.floor }; go.disabled = !plan;
-      est.replaceChildren(
-        row("Best buyer now", pfCents(book.bids[0].price)),
-        row("You get about", pfUsd(got)),
-        w ? row("At least", `${pfUsd(k * w.floor)} · ${pfCents(w.floor)} a share`) : null,
-        row("Profit on these shares", pfSigned(pnl), pnl > 0 ? "pos" : pnl < 0 ? "neg" : ""));
-    };
-    amount.addEventListener("input", draw);
-    go.onclick = () => plan && sellShares(p, plan.shares, plan.floor, into);
-    into.replaceChildren(el("div", { class: "review" },
-      el("b", { text: "Sell this call" }),
-      el("p", { class: "muted small", text: `You hold ${owned.toFixed(2)} ${p.outcome} shares. Sell some or all of them now to the buyers on the market. The money goes to your cash.` }),
-      el("label", { class: "tk-label" }, "Shares to sell ", el("span", { class: "share-row" }, amount, el("button", { class: "btn small", type: "button", text: "All shares", onclick: () => { amount.value = String(owned); draw(); } }))),
-      est,
-      el("p", { class: "muted small", text: "All or nothing: every share sells at the price floor or better, or nothing sells." }),
-      el("div", { class: "share-row" }, go, el("button", { class: "btn", type: "button", text: "Cancel", onclick: () => into.replaceChildren() }))));
-    draw();
-    api(`/api/book?token=${encodeURIComponent(p.token_id)}&depth=60`).then((b) => { book = b; draw(); }).catch(() => { est.replaceChildren(el("p", { class: "status err", text: "Could not read the buyers' prices. Try again in a moment." })); });
-  }
 
-  async function sellShares(p, shares, floor, into) {
-    const pr = progress([{ id: "load", label: "Getting ready" }, { id: "account", label: "Opening your trading account" }, { id: "sign", label: "Signing with your wallet" }, { id: "send", label: "Sending your sale" }, { id: "match", label: "Matching with buyers" }]);
-    into.replaceChildren(pr.node); pr.advance("load");
-    const bad = (title, text, detail) => { pr.fail(); into.append(el("div", { class: "ending bad" }, el("span", { class: "ending-i", "aria-hidden": "true", text: "✕" }), el("b", { text: title })), el("p", { text }), detail ? el("small", { class: "err-detail", text: `(${detail})` }) : null); };
-    const geo = await window.ClueTicket.checkGeoblock().catch(() => ({ state: "unknown" }));
-    if (geo.state === "blocked") return bad("Not sold", "Polymarket does not take orders from where you are right now, so nothing was sent.");
-    try { await loadTrading(); } catch (e) { return bad("Not sold", e.message); }
-    const cfg = await ordersConfigFor();
-    const r = await window.clueTrading.sell({ assetId: p.token_id, shares, minPrice: floor, builderCode: cfg.builderCode, onStep: (s) => pr.advance(s) });
-    if (!r.ok) return bad("Not sold", r.error, r.detail);
-    pr.finish();
-    into.append(el("div", { class: "ending ok" }, el("span", { class: "ending-i", "aria-hidden": "true", text: "✓" }),
-      el("b", { text: r.filled ? `Sold ${r.shares.toFixed(2)} shares for ${pfUsd(r.received)}. It is in your cash.` : r.note })));
-    setTimeout(() => load(true), 6000);
-  }
 
-  function positionRow(p) {
-    const s = T.positionState(p), n = T.positionNumbers(p), sharePanel = el("div", { class: "share-panel" }), claimPanel = el("div", { class: "claim-panel" });
-    const tone = n.pnl > 0 ? "pos" : n.pnl < 0 ? "neg" : "";
-    const share = () => {
-      const data = s === "won" ? { kind: "won", payout: n.value } : s === "lost" ? { kind: "lost" } : { kind: "open", now: n.now };
-      openShare({ ...data, question: p.title, side: p.outcome, entry: n.avg, shares: n.shares, paid: n.paid, eventSlug: p.event_slug }, sharePanel);
-    };
-    return el("div", { class: "card pf-row" },
-      el("div", { class: "pf-top" },
-        p.icon ? el("img", { class: "pf-icon", src: p.icon, alt: "", loading: "lazy", width: "40", height: "40" }) : null,
-        el("div", { class: "pf-title" }, el("a", { href: `#/event/${encodeURIComponent(p.event_slug || p.slug)}`, text: p.title }),
-          el("div", { class: "pf-sub" }, el("span", { class: "pf-side", text: p.outcome }), el("span", { class: "muted", text: `${n.shares.toFixed(2)} shares · ${pfCents(n.avg)}${s === "open" ? ` → ${pfCents(n.now)}` : ""}` }))),
-        el("div", { class: "pf-val" }, el("b", { class: "num", text: pfUsd(n.value) }), el("small", { class: `num ${tone}`, text: `${pfSigned(n.pnl)} · ${pfPct(n.pct)}` }))),
-      s !== "open" ? el("p", { class: `pf-end ${s === "lost" ? "neg" : "pos"}`, text: s === "won" ? `Ended: you called it. ${pfUsd(n.value)} is waiting for you.` : s === "partial" ? `Ended: this market paid out part. ${pfUsd(n.value)} is waiting for you.` : "Ended: it went the other way." }) : null,
-      el("div", { class: "pf-actions" },
-        s === "won" || s === "partial" ? el("button", { class: "btn primary small", type: "button", text: `Claim ${pfUsd(n.value)}`, onclick: (ev) => { ev.currentTarget.hidden = true; claimPositions([p], claimPanel); } }) : null,
-        s === "open" && p.token_id && n.shares >= 0.01 ? el("button", { class: "btn small", type: "button", text: "Sell", onclick: () => openSell(p, claimPanel) }) : null,
-        s !== "partial" ? el("button", { class: "btn small", type: "button", text: "Share", onclick: (ev) => { ev.currentTarget.hidden = true; share(); } }) : null,
-        el("a", { class: "btn small", href: `#/event/${encodeURIComponent(p.event_slug || p.slug)}`, text: "View market" })),
-      claimPanel, sharePanel);
-  }
+   // { user, orders, titles, at }
 
-  // ---- open orders: what is still waiting on the market, with a way to cancel it ----
-  async function loadOrders() {
-    if (ordersLoading) return;
-    ordersLoading = true; ordersError = null; orders = null; drawBody();
-    const pr = progress([{ id: "load", label: "Getting ready" }, { id: "account", label: "Opening your trading account" }, { id: "read", label: "Reading your open orders" }]);
-    body.replaceChildren(pr.node); pr.advance("load");
-    try {
-      await loadTrading(); pr.advance("account");
-      const r = await window.clueTrading.openOrders();
-      if (!r.ok) { ordersError = r; return; }
-      pr.advance("read"); orders = r.orders; ordersCache = { user: user && user.id, orders: r.orders, titles: null, at: Date.now() };
-      const ids = [...new Set(orders.map((o) => o.conditionId).filter(Boolean))];
-      if (ids.length) { try { titles = { ...titles, ...(await api(`/api/markets/by-condition?ids=${ids.join(",")}`)).markets }; } catch { /* the order still shows, without a name */ } }
-      if (ordersCache) ordersCache.titles = titles;
-    } catch (e) { ordersError = { error: e.message }; }
-    finally { ordersLoading = false; if (stale() || !root.isConnected) return; drawBody(); }
-  }
-
-  async function cancelThese(list, into, all) {
-    const pr = progress([{ id: "load", label: "Getting ready" }, { id: "account", label: "Opening your trading account" }, { id: "cancel", label: list.length > 1 || all ? "Cancelling your orders" : "Cancelling your order" }]);
-    into.replaceChildren(pr.node); pr.advance("load");
-    try { await loadTrading(); } catch (e) { pr.fail("load"); into.append(el("p", { class: "status err", text: e.message })); return; }
-    const r = await window.clueTrading.cancelOrders({ orderIds: list.map((o) => o.id), all, onStep: (s) => pr.advance(s) });
-    const bad = (title, ...more) => { pr.fail(); into.append(el("div", { class: "ending bad" }, el("span", { class: "ending-i", "aria-hidden": "true", text: "✕" }), el("b", { text: title })), ...more); };
-    if (!r.ok) { bad("Not cancelled", el("p", { text: r.error }), r.detail ? el("small", { class: "err-detail", text: `(${r.detail})` }) : null); return; }
-    const done = new Set(r.canceled), missed = Object.entries(r.notCanceled || {});
-    const freed = list.filter((o) => done.has(o.id)).reduce((s, o) => s + T.orderNumbers(o).held, 0);
-    if (!done.size && missed.length) { bad("Not cancelled", el("p", { text: "It may have just been filled, or was already cancelled. Check your positions." })); return; }
-    pr.finish();
-    into.append(el("div", { class: "ending ok" }, el("span", { class: "ending-i", "aria-hidden": "true", text: "✓" }), el("b", { text: `${done.size} cancelled${freed > 0 ? `. ${pfUsd(freed)} is free again.` : "."}${missed.length ? ` ${missed.length} could not be (probably filled).` : ""}` })));
-    setTimeout(() => { orders = (orders || []).filter((o) => !done.has(o.id)); drawBody(); load(true); }, 1800);   // the cancelled order leaves the list after a moment
-  }
-
-  function orderRow(o) {
-    const n = T.orderNumbers(o), ti = titles[String(o.conditionId || "").toLowerCase()], cancelPanel = el("div", { class: "cancel-panel" });
-    const when = o.createdAt ? new Date(o.createdAt) : null;
-    return el("div", { class: "card pf-row" },
-      el("div", { class: "pf-top" },
-        el("div", { class: "pf-title" }, ti && ti.eventSlug ? el("a", { href: `#/event/${encodeURIComponent(ti.eventSlug)}`, text: ti.question || ti.group || "Open market" }) : el("span", { class: "muted", text: ti ? ti.question : "An order on a market" }),
-          el("div", { class: "pf-sub" }, el("span", { class: "pf-side", text: `${o.side === "SELL" ? "Sell" : "Buy"} ${o.outcome || ""}`.trim() }), el("span", { class: "muted", text: `${n.size.toFixed(2)} shares at ${pfCents(n.price)}${n.matched > 0 ? ` · ${n.matched.toFixed(2)} filled` : ""}` }))),
-        el("div", { class: "pf-val" }, el("b", { class: "num", text: n.held > 0 ? pfUsd(n.held) : `${n.remaining.toFixed(2)} sh` }), el("small", { class: "muted", text: n.held > 0 ? "held for it" : "left to sell" }))),
-      when && Number.isFinite(when.getTime()) ? el("p", { class: "muted small", style: "margin:0", text: `Placed ${when.toLocaleDateString([], { day: "numeric", month: "short" })} ${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. It waits until someone takes it, or you cancel.` }) : null,
-      el("div", { class: "pf-actions" }, el("button", { class: "btn small", type: "button", text: "Cancel order", onclick: (ev) => { ev.currentTarget.hidden = true; cancelThese([o], cancelPanel, false); } })),
-      cancelPanel);
-  }
-
-  function ordersBody() {
-    if (ordersLoading) return null;
-    if (ordersError) return [errBox("Couldn’t load your open orders", ordersError.error, loadOrders), ordersError.detail ? el("small", { class: "err-detail", text: `(${ordersError.detail})` }) : null];
-    if (!orders) return [el("div", { class: "card empty" }, el("h2", { text: "Waiting orders" }),
-      el("p", { class: "muted", text: "Trades placed with Clue fill completely or not at all, so they never wait here. Your bought shares are under Positions. This tab shows orders still waiting on a market, for example one placed on Polymarket itself. Checking asks your wallet to sign in to Polymarket once." }),
-      el("button", { class: "btn small", type: "button", text: "Check for waiting orders", onclick: loadOrders }))];
-    if (!orders.length) return [el("div", { class: "card empty" }, el("h2", { text: "No waiting orders" }), el("p", { class: "muted", text: "Orders placed with Clue fill completely or not at all, so they never wait. An order shows here only if one is waiting on a market, for example one placed on Polymarket itself." }), el("button", { class: "btn small", type: "button", text: "Check again", onclick: loadOrders }))];
-    const top = orders.length > 1 ? [el("div", { class: "pf-claimall" }, el("button", { class: "btn", type: "button", text: `Cancel all ${orders.length} orders`, onclick: (ev) => { ev.currentTarget.hidden = true; cancelThese(orders, allPanel, true); } }), allPanel)] : [];
-    return [...top, ...orders.map(orderRow)];
-  }
-  const allPanel = el("div", { class: "cancel-panel" });
-
-  // ---- Withdraw: cash out as USDC on a chain the person uses ----
-  // Only these USDC contracts can be chosen (the well-known ones); the smallest amount for each is read live from Polymarket.
-  const WD_CHAINS = [
-    { id: "8453", name: "Base", logo: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" },
-    { id: "1", name: "Ethereum", logo: "eth", token: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" },
-    { id: "42161", name: "Arbitrum", logo: "arb", token: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831" },
-    { id: "10", name: "Optimism", logo: "op", token: "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85" },
-    { id: "137", name: "Polygon", logo: "pol", token: "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359" },
-  ];
-  let wdNode = null;
-  function withdrawPanel() {
-    if (wdNode) return wdNode;
-    const out = el("div", { class: "card pad withdraw-panel" });
-    let chain = WD_CHAINS[0], mins = {}, cashUnitsNow = null, timer = null;
-    const msg = el("p", { class: "status", role: "status", "aria-live": "polite" });
-    const say = (t, cls = "") => { msg.className = `status ${cls}`; msg.textContent = t; };
-    const amount = el("input", { type: "text", inputmode: "decimal", placeholder: "5.00", autocomplete: "off", "aria-label": "How much to withdraw, in dollars" });
-    const recipient = el("input", { type: "text", placeholder: "0x…", autocomplete: "off", spellcheck: "false", "aria-label": "The address to send it to" });
-    const hint = el("small", { class: "muted" });
-    const result = el("div", { class: "wd-result" });
-    const chainBtns = el("div", { class: "seg wd-chains", role: "group", "aria-label": "Which chain to receive it on" }, WD_CHAINS.map((c) => el("button", { type: "button", "aria-pressed": String(c === chain), onclick: (ev) => { chain = c; chainBtns.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", "false")); ev.currentTarget.setAttribute("aria-pressed", "true"); result.replaceChildren(); drawHint(); } },
-      el("img", { src: `/assets/coins/chain-${c.logo}.svg`, alt: "", width: "18", height: "18" }), ` ${c.name}`)));
-    const minOf = () => mins[chain.id] || 2;
-    function drawHint() { hint.textContent = `You receive USDC on ${chain.name}. Polymarket charges no fee. The smallest withdrawal is about $${minOf().toFixed(2)}.`; }
-    const ownNow = () => (tradingSetup && tradingSetup.signer) || "";
-    const useMine = el("button", { class: "btn small", type: "button", text: "Use my Clue wallet", onclick: () => { if (!ownNow()) { say("Set up trading first, so your Clue wallet is ready.", "err"); return; } recipient.value = ownNow(); result.replaceChildren(); } });
-    const maxBtn = el("button", { class: "btn small", type: "button", text: "Max", onclick: async () => {
-      say("Reading your cash…"); const u = await readCashUnits(wallet); say("");
-      if (u === null) { say("Could not read your cash right now. Try again.", "err"); return; }
-      cashUnitsNow = u; const n = BigInt(u); amount.value = `${n / 1000000n}.${String(n % 1000000n).padStart(6, "0")}`.replace(/0+$/, "").replace(/\.$/, "") || "0";
-    } });
-    // the supported minimums, read live
-    fetch("https://bridge.polymarket.com/supported-assets").then((r) => r.json()).then((d) => { for (const c of WD_CHAINS) { const m = (d.supportedAssets || []).find((x) => String(x.chainId) === c.id && String(x.token && x.token.address).toLowerCase() === c.token.toLowerCase()); if (m && Number(m.minCheckoutUsd) > 0) mins[c.id] = Number(m.minCheckoutUsd); } drawHint(); }).catch(() => {});
-
-    async function review() {
-      result.replaceChildren(); say("Checking…");
-      const u = await readCashUnits(wallet); say(""); cashUnitsNow = u;
-      const chk = window.ClueTicket.withdrawCheck({ amount: amount.value, balanceUnits: u, minUsd: minOf(), recipient: recipient.value });
-      if (!chk.ok) { say(chk.reason, "err"); return; }
-      const mine = ownNow() && chk.recipient.toLowerCase() === ownNow().toLowerCase();
-      const sure = el("input", { type: "checkbox", id: "wd-sure" });
-      const go = el("button", { class: "btn primary", type: "button", disabled: !mine, text: `Withdraw ${pfUsd(chk.usd)}`, onclick: () => send(chk) });
-      sure.addEventListener("change", () => { go.disabled = !sure.checked; });
-      result.replaceChildren(el("div", { class: "review" },
-        el("b", { text: "Review your withdrawal" }),
-        el("div", { class: "tk-row" }, el("span", { class: "muted", text: "You send" }), el("b", { class: "num", text: pfUsd(chk.usd) })),
-        el("div", { class: "tk-row" }, el("span", { class: "muted", text: "You receive" }), el("b", { class: "num", text: `about ${pfUsd(chk.usd)} in USDC on ${chain.name}` })),
-        el("div", { class: "wd-to" }, el("span", { class: "muted", text: "To this address" }), el("code", { text: chk.recipient })),
-        el("p", { class: "tk-warn warn", text: `This cannot be undone. It must be an address you control on ${chain.name}. If it is wrong, or it is on a different chain, the money is lost.` }),
-        mine ? el("p", { class: "muted small", text: "This is your own Clue wallet." }) : el("label", { class: "wd-sure" }, sure, " I checked the address and the chain."),
-        el("div", { class: "share-row" }, go, el("button", { class: "btn", type: "button", text: "Cancel", onclick: () => result.replaceChildren() }))));
-    }
-
-    async function send(chk) {
-      const pr = progress([{ id: "load", label: "Getting ready" }, { id: "account", label: "Opening your trading account" }, { id: "prepare", label: "Preparing the withdrawal" }, { id: "sign", label: "Signing with your wallet" }, { id: "confirm", label: "Sending your cash" }, { id: "deliver", label: `Delivering USDC on ${chain.name}` }]);
-      result.replaceChildren(pr.node); pr.advance("load");
-      try { await loadTrading(); } catch (e) { pr.fail("load"); result.append(el("p", { class: "status err", text: e.message })); return; }
-      const cfg = await ordersConfigFor();
-      const r = await window.clueTrading.withdraw({ units: chk.units, chainId: chain.id, tokenAddress: chain.token, recipient: chk.recipient, builderCode: cfg.builderCode, onStep: (s) => pr.advance(s) });
-      if (!r.ok) { pr.fail(); result.append(el("div", { class: "ending bad" }, el("span", { class: "ending-i", "aria-hidden": "true", text: "✕" }), el("b", { text: "Not withdrawn" })), el("p", { text: r.error }), r.detail ? el("small", { class: "err-detail", text: `(${r.detail})` }) : null); return; }
-      pr.advance("deliver"); setTimeout(() => load(true), 4000);
-      const finish = (kind, title, note) => { pr.finish(); result.append(el("div", { class: `ending ${kind}` }, el("span", { class: "ending-i", "aria-hidden": "true", text: kind === "ok" ? "✓" : "…" }), el("b", { text: title })), note ? el("p", { class: "muted small", text: note }) : null); };
-      let tries = 0;
-      clearInterval(timer);
-      timer = setInterval(async () => {
-        tries++;
-        try {
-          const st = window.ClueTicket.bridgeState(await (await fetch(`https://bridge.polymarket.com/status/${r.bridgeAddress}`)).json());
-          if (st.state === "done") { clearInterval(timer); finish("ok", `Done. ${pfUsd(chk.usd)} in USDC is on ${chain.name}.`); setTimeout(() => load(true), 1500); }
-          else if (st.state === "failed") { clearInterval(timer); pr.fail("deliver"); result.append(el("div", { class: "ending bad" }, el("span", { class: "ending-i", "aria-hidden": "true", text: "✕" }), el("b", { text: "The bridge could not deliver it" })), el("p", { text: "Your cash left your account. Polymarket's bridge holds it; contact Polymarket support with this address." }), el("code", { text: r.bridgeAddress }));
-          }
-        } catch { /* ask again */ }
-        if (tries >= 40) { clearInterval(timer); finish("wait", "Still on its way", `It can take a few minutes. Your cash has left your account and will arrive on ${chain.name}. Bridge address, for support if needed: ${r.bridgeAddress}`); }
-      }, 6000);
-    }
-
-    drawHint();
-    out.append(el("div", { class: "fund-title" }, el("h2", { text: "Withdraw" }), el("button", { class: "btn small", type: "button", text: "Close", onclick: () => { out.hidden = true; } })),
-      el("p", { class: "small", text: "Take cash out of your trading account as USDC, on a chain you use. Polymarket's bridge does the swap and charges no fee." }),
-      el("div", { class: "field" }, el("span", { text: "Which chain?" }), chainBtns),
-      el("label", { class: "field" }, el("span", { text: "How much? ($)" }), el("div", { class: "wd-amt" }, amount, maxBtn), hint),
-      el("label", { class: "field" }, el("span", { text: "Send it to" }), recipient, useMine),
-      el("button", { class: "btn primary", type: "button", text: "Review withdrawal", onclick: review }), msg, result);
-    wdNode = out; return out;
-  }
-
-  function historyRow(a) {
-    const when = new Date(Number(a.timestamp) * 1000);
-    const what = a.type === "TRADE" ? `${a.side === "SELL" ? "Sold" : "Bought"} ${Number(a.size).toFixed(2)} ${a.outcome || ""} at ${pfCents(Number(a.price))}` : a.type === "REDEEM" ? "Claimed winnings" : String(a.type || "").toLowerCase();
-    return el("div", { class: "card pf-hist" }, el("div", null, el("a", { href: `#/event/${encodeURIComponent(a.event_slug || a.slug || "")}`, text: a.title || "—" }), el("div", { class: "muted small", text: `${what} · ${when.toLocaleDateString([], { day: "numeric", month: "short" })} ${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` })),
-      a.usdc_size != null ? el("b", { class: "num", text: pfUsd(Number(a.usdc_size)) }) : null);
-  }
-
-  function drawBody() {
-    if (failed && tab !== "orders") { body.replaceChildren(errBox("Couldn’t load your portfolio", failed, load)); return; }
-    if (tab === "orders") { const nodes = ordersBody(); if (nodes) body.replaceChildren(...kids(nodes)); return; }
-    if (tab === "positions") {
-      if (!positions) { body.replaceChildren(el("p", { class: "loading", role: "status", text: "Loading your calls…" })); return; }
-      if (!positions.length) { body.replaceChildren(el("div", { class: "card empty" }, el("h2", { text: "No calls yet" }), el("p", { class: "muted", text: "When you place an order, it shows up here with its profit or loss." }), el("a", { class: "btn primary", href: "#/", text: "Find a market" }))); return; }
-      const order = (p) => ({ won: 0, open: 1, lost: 2 })[T.positionState(p)];
-      body.replaceChildren(...[...positions].sort((x, y) => order(x) - order(y) || T.positionNumbers(y).value - T.positionNumbers(x).value).map(positionRow));
-    } else {
-      if (!history) { body.replaceChildren(el("p", { class: "loading", role: "status", text: "Loading your history…" })); return; }
-      body.replaceChildren(...(history.length ? history.map(historyRow) : [el("div", { class: "card empty" }, el("p", { class: "muted", text: "Nothing yet." }))]));
-    }
-  }
-
-  // Something is in progress on the page (a claim running or its result, or a share panel the person opened): leave the page alone.
-  const busy = () => [...root.querySelectorAll(".claim-panel, .share-panel, .cancel-panel, .wd-result")].some((n) => n.childElementCount > 0) || ordersLoading;
-  let lastSig = "";
-  async function load(force) {
-    failed = "";
-    try {
-      const [pos, act, c] = await Promise.all([dataGet(`/positions?user=${wallet}&limit=100`), dataGet(`/activity?user=${wallet}&limit=50`), readCash(wallet)]);
-      if (stale() || !root.isConnected) return;
-      const sig = JSON.stringify([pos.data, act.data, c]);
-      if (!force && (sig === lastSig || busy())) return;                  // nothing new, or the person is in the middle of something
-      lastSig = sig;
-      positions = pos.data || []; history = (act.data || []).filter((x) => x.type === "TRADE" || x.type === "REDEEM"); cash = c;
-    } catch (e) { if (stale()) return; if (!force && busy()) return; failed = e.message; }
-    drawSummary(); drawBody();
-  }
-  const seg = el("div", { class: "seg", role: "group", "aria-label": "Portfolio sections" }, [["positions", "Positions"], ["orders", "Waiting orders"], ["history", "History"]].map(([id, text], i) =>
-    el("button", { type: "button", text, "aria-pressed": String(i === 0), onclick: (ev) => { tab = id; seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", "false")); ev.currentTarget.setAttribute("aria-pressed", "true"); if (id === "orders" && orders === null && ordersCache && ordersCache.user === (user && user.id) && Date.now() - ordersCache.at < 10 * 60000) { orders = ordersCache.orders; titles = { ...titles, ...(ordersCache.titles || {}) }; } drawBody(); } })));
-  const withdrawBtn = el("button", { class: "btn", type: "button", text: "Withdraw", onclick: () => { const p = withdrawPanel(); p.hidden = !p.hidden; if (!p.hidden) p.scrollIntoView({ block: "nearest", behavior: "smooth" }); } });
-  root.append(el("h1", { class: "pf-h1", text: "Portfolio" }), summary, el("div", { class: "pf-actions" }, withdrawBtn), withdrawPanel(), claimAll, seg, body);
-  withdrawPanel().hidden = true;
-  app.replaceChildren(root);
-  drawSummary(); drawBody(); load();
-  // Stays fresh while it is open, and when the person comes back to the tab. Never in the middle of something (see busy above).
-  const timer = setInterval(() => { if (!root.isConnected || stale()) { clearInterval(timer); return; } if (!busy()) load(); }, 30000);
-  const onVisible = () => { if (!root.isConnected || stale()) { document.removeEventListener("visibilitychange", onVisible); return; } if (!document.hidden && !busy()) load(); };
-  document.addEventListener("visibilitychange", onVisible);
-}
 
 /* ---------- board ---------- */
-function marketCard(ev) {
-  const ms = ev.markets;
-  const multi = ev.marketCount > 1 && ms.length > 1;
-  const body = el("div", { class: "rows" });
-  if (multi) {
-    for (const m of [...ms].sort((a, b) => (b.outcomePrices[0] || 0) - (a.outcomePrices[0] || 0)).slice(0, 3)) {
-      body.append(el("div", { class: "orow3" },
-        el("span", { class: "name", text: m.groupItemTitle || m.question }),
-        el("span", { class: "val", text: pct(m.outcomePrices[0]) }),
-        el("span", { class: "pills", "aria-hidden": "true" }, el("span", { class: "pillb y", text: "Yes" }), el("span", { class: "pillb n", text: "No" }))));
-    }
-  } else {
-    const m = ms[0];
-    const [a = "Yes", b = "No"] = m.outcomes;
-    body.append(
-      el("div", { class: "bigp" }, el("b", { text: pct(m.outcomePrices[0]) }), el("span", { text: `chance · ${a}` })),
-      el("div", { class: "ybtns", "aria-hidden": "true" }, el("span", { class: "y", text: `${a} ${pct(m.outcomePrices[0])}` }), el("span", { class: "n", text: `${b} ${pct(m.outcomePrices[1])}` })));
-  }
-  return el("a", { class: "mcard", href: `#/event/${encodeURIComponent(ev.slug)}` },
-    el("div", { class: "mcard-head" }, thumb(ev), el("h3", { text: ev.title })),
-    body,
-    el("div", { class: "mfoot" },
-      el("span", { class: "num", text: `${money(ev.volume24hr)} today` }),
-      ended(ev.endDate) ? el("span", { class: "tag ended", text: "Ended · awaiting result" }) : el("span", { text: `Ends ${day(ev.endDate)}` })));
-}
 
-function askHero() {
-  const input = el("input", { type: "text", id: "hero-q", placeholder: "Ask anything: “Will inflation fall below 3%?”", "aria-label": "Your question", maxlength: 2000 });
-  const form = el("form", { onsubmit: (e) => { e.preventDefault(); const q = input.value.trim(); if (q.length >= 5) location.hash = `#/ask?q=${encodeURIComponent(q)}`; else input.focus(); } },
-    input, el("button", { class: "btn primary", type: "submit", text: "Research it" }));
-  return el("section", { class: "ask-hero" },
-    el("span", { class: "hero-kicker", text: "Live markets · real evidence" }),
-    el("h1", null, "A clearer view of ", el("em", { text: "what comes next." })),
-    el("p", { text: "Ask any question. Clue finds sources for and against, shows where real markets stand, and keeps your own forecast so you can learn from what happens." }),
-    form,
-    el("div", { class: "chips" }, EXAMPLES.map((q) => el("a", { class: "chip", href: `#/ask?q=${encodeURIComponent(q)}`, text: q }))));
-}
 
-const SORTS = [["Trending", "trending"], ["Volume", "volume"], ["New", "new"], ["Ending soon", "ending"]];
-async function boardView(tag, q, stale, sort = "trending") {
-  const head = el("div", { class: "section-head" }, el("h2", { text: q ? `Results for “${q}”` : tag ? CATEGORIES.find((c) => c[1] === tag)?.[0] || "Markets" : "Trending markets" }), el("span", { class: "live", id: "board-meta" }));
-  const sortbar = q ? null : el("nav", { class: "sortbar", "aria-label": "Sort markets" }, SORTS.map(([label, v]) => el("a", { class: "chipb", href: `#/?${tag ? "tag=" + tag + "&" : ""}sort=${v}`, "aria-current": String(v === sort), text: label })));
-  const grid = el("div", { class: "grid-board", "aria-busy": "true" }, Array.from({ length: 8 }, () => el("div", { class: "skeleton" })));
-  const rail = el("aside", { class: "card rail" }, el("h2", { text: "Most traded today" }), el("ol", { id: "rail-list" }));
-  const top = !q && !tag ? el("div", { class: "landing" }, askHero(), rail) : null;
-  app.replaceChildren(...[top, head, sortbar, grid].filter(Boolean));
-  try {
-    const d = await api(`/api/events?${q ? "q=" + encodeURIComponent(q) : "tag=" + encodeURIComponent(tag) + "&sort=" + sort}`);
-    if (stale()) return;
-    grid.removeAttribute("aria-busy");
-    $("board-meta").textContent = `Live prices · ${new Date(d.retrievedAt).toLocaleTimeString()}`;
-    if (!d.events.length) { grid.replaceWith(el("div", { class: "card empty" }, el("h2", { text: "No open markets found" }), el("p", { class: "muted", text: "Try a broader word, another category, or ask Clue to research it directly." }), el("a", { class: "btn primary", style: "margin-top:16px", href: `#/ask${q ? "?q=" + encodeURIComponent(q) : ""}`, text: "Ask Clue instead" }))); return; }
-    const live = d.events.filter((e) => !ended(e.endDate)), over = d.events.filter((e) => ended(e.endDate));
-    grid.replaceChildren(...[...live, ...over].map(marketCard));
-    const list = $("rail-list");
-    if (list) for (const ev of [...d.events].filter((e) => !ended(e.endDate)).sort((a, b) => b.volume24hr - a.volume24hr).slice(0, 5)) {
-      const m = [...ev.markets].sort((a, b) => b.volume - a.volume)[0];
-      list.append(el("li", null, el("a", { href: `#/event/${encodeURIComponent(ev.slug)}` }, el("span", { text: ev.title }), el("span", { class: "pct", text: pct(m.outcomePrices[0]) }))));
-    }
-  } catch (e) {
-    if (!stale()) grid.replaceWith(errBox("Couldn’t load markets", e.message, route));
-  }
-}
+
+
+
+
 
 /* ---------- event page ---------- */
-async function eventView(slug, marketId, stale) {
-  app.replaceChildren(el("p", { class: "loading", role: "status", text: "Loading market…" }));
-  let d;
-  try { d = await api(`/api/events/${encodeURIComponent(slug)}`); }
-  catch (e) { if (!stale()) app.replaceChildren(el("a", { class: "crumb", href: "#/", text: "← Markets" }), errBox("Couldn’t load this market", e.message, route)); return; }
-  if (stale()) return;
-  const ev = d.event;
-  document.title = `${ev.title} — Clue`;
-  const open = [...ev.markets].sort((x, y) => (Number(y.outcomePrices[0]) || 0) - (Number(x.outcomePrices[0]) || 0));
-  if (!open.length) { app.replaceChildren(el("a", { class: "crumb", href: "#/", text: "← Markets" }), errBox("No open question in this event", "Every market here has closed. Check the venue for the result.")); return; }
-  let sel = open.find((m) => m.id === marketId) || open[0];
-  let outcomeIdx = 0;
-  let interval = "1w";
 
-  const optsBox = el("div", { class: "card opts", role: "group", "aria-label": "Questions in this event" });
-  const stage = el("div", { id: "stage" });
-  const workspaceBox = el("section", { class: "card" });
-  const ticketBox = el("section", { class: "card ticket", "aria-label": "Trade ticket" });
-  const rightCol = el("aside", { class: "rightcol" }, ticketBox, workspaceBox);
-  const left = el("div", null, stage);
-
-  const header = el("div", { class: "ev-head" }, thumb(ev),
-    el("div", null,
-      el("h1", { text: ev.title }),
-      el("div", { class: "meta" },
-        ended(ev.endDate) ? el("span", { class: "tag ended", text: "Ended · awaiting result" }) : el("span", { class: "tag live", text: "Open" }),
-        el("span", { text: `${money(ev.volume)} volume` }),
-        el("span", { text: `${money(ev.volume24hr)} in 24h` }),
-        el("button", { class: "btn small jump-trade", type: "button", text: "Trade ↓", onclick: () => ticketBox.scrollIntoView({ behavior: "smooth", block: "start" }) }),
-        el("span", { text: `Closes ${day(ev.endDate)}` }),
-        el("a", { href: safeLink(ev.sourceUrl), target: "_blank", rel: "noopener noreferrer", text: "View source ↗" }))));
-  app.replaceChildren(el("a", { class: "crumb", href: "#/", text: "← Markets" }), header, el("div", { class: "layout" }, left, rightCol));
-
-  let showAllOpts = false;
-  function renderOptions() {
-    if (open.length < 2) { optsBox.remove(); return; }
-    const LIMIT = 8;
-    let list = open.slice(0, 40);
-    let hidden = 0;
-    if (!showAllOpts && list.length > LIMIT) {
-      const head = list.slice(0, LIMIT);
-      if (!head.includes(sel)) head.push(sel); // the selected question always stays visible
-      hidden = list.length - head.length;
-      list = head;
-    }
-    optsBox.replaceChildren(...kids(list.map((m) => {
-      const p = Number(m.outcomePrices[0]);
-      return el("button", { class: "opt", type: "button", "aria-pressed": String(m.id === sel.id), onclick: () => { sel = m; outcomeIdx = 0; history.replaceState(null, "", `#/event/${encodeURIComponent(slug)}?m=${m.id}`); renderAll(); } },
-        el("span", { class: "name", text: m.groupItemTitle || m.question }),
-        el("span", { class: "val", text: pct(p) }),
-        el("small", { text: `${money(m.volume)} volume` }),
-        el("div", { class: "bar", "aria-hidden": "true" }, el("i", { style: `width:${Math.max(1, Math.min(100, p * 100))}%` })));
-    }), hidden > 0 || showAllOpts ? el("button", { class: "opts-more", type: "button", text: showAllOpts ? "Show fewer" : `Show all ${Math.min(open.length, 40)} questions`, onclick: () => { showAllOpts = !showAllOpts; renderOptions(); } }) : null));
-  }
-
-  function renderStage() {
-    const outcomes = sel.outcomes.length ? sel.outcomes : ["Yes", "No"];
-    const token = sel.tokenIds[outcomeIdx];
-    const price = Number(sel.outcomePrices[outcomeIdx]);
-    const chartBox = el("div", { class: "chart" }, el("div", { class: "chart-empty", text: "Loading price history…" }));
-    const seg = el("div", { class: "seg", role: "group", "aria-label": "Chart range" }, [["1d", "1D"], ["1w", "1W"], ["1m", "1M"], ["max", "All"]].map(([v, l]) =>
-      el("button", { type: "button", "aria-pressed": String(v === interval), text: l, onclick: () => { interval = v; renderStage(); } })));
-    const outcomeSeg = outcomes.length > 1 ? el("div", { class: "seg", role: "group", "aria-label": "Outcome" }, outcomes.slice(0, 4).map((o, i) =>
-      el("button", { type: "button", "aria-pressed": String(i === outcomeIdx), text: `${o} ${pct(sel.outcomePrices[i])}`, onclick: () => { outcomeIdx = i; renderAll(); } }))) : null;
-
-    const tabs = ["Rules", "Live orders"];
-    let tab = "Rules";
-    const panel = el("div", { class: "tabpanel", role: "tabpanel" });
-    const tabBar = el("div", { class: "tabs", role: "tablist" });
-    const drawTabs = () => {
-      tabBar.replaceChildren(...tabs.map((t) => el("button", { role: "tab", type: "button", "aria-selected": String(t === tab), text: t, onclick: () => { tab = t; drawTabs(); } })));
-      panel.replaceChildren();
-      if (tab === "Rules") drawRules(panel); else drawBook(panel, token, outcomes[outcomeIdx]);
-    };
-
-    stage.replaceChildren(
-      optsBox,
-      el("section", { class: "card chart-card" },
-        el("div", { class: "chart-top" },
-          el("div", null,
-            el("p", { class: "muted small", text: sel.question }),
-            el("div", { class: "big", text: pct(price) }),
-            el("p", { class: "muted small", text: `${outcomes[outcomeIdx]} · live market price` })),
-          el("div", { style: "display:grid;gap:8px;justify-items:end" }, outcomeSeg, seg)),
-        chartBox),
-      el("div", { class: "stats" },
-        stat("Best bid", pct(sel.bestBid, 1)), stat("Best ask", pct(sel.bestAsk, 1)),
-        stat("Last trade", pct(sel.lastTradePrice, 1)), stat("Liquidity", money(sel.liquidity))),
-      el("section", { class: "card" }, tabBar, panel));
-    renderOptions();
-    drawTabs();
-    drawChart(chartBox, token, interval);
-  }
-  const stat = (k, v) => el("div", { class: "stat" }, el("small", { text: k }), el("b", { text: v }));
-
-  function drawRules(box) {
-    const rules = sel.rules || ev.description;
-    const text = el("div", { class: "rules" });
-    linkify(text, rules || "No rules were published for this market.");
-    box.append(...kids(
-      el("p", { class: "muted small", style: "margin-bottom:10px", text: "The market’s own rules, which decide how this question settles." }),
-      text,
-      rules && rules.length > 700 ? el("button", { class: "btn small ghost", type: "button", text: "Show all", onclick: (e) => { text.classList.toggle("open"); e.target.textContent = text.classList.contains("open") ? "Show less" : "Show all"; } }) : null,
-      el("dl", { class: "facts" },
-        fact("Decided by", sel.resolutionSource || ev.resolutionSource || "Not stated"),
-        fact("Status", sel.resolutionStatus || "Not decided yet"),
-        fact("Closes", when(sel.endDate)))));
-  }
-  const fact = (k, v) => el("div", null, el("dt", { text: k }), el("dd", { text: v }));
-
-  async function drawBook(box, token, name) {
-    if (!token) { box.append(el("p", { class: "muted", text: "No live orders are available for this outcome." })); return; }
-    box.append(el("p", { class: "muted", role: "status", text: "Loading live orders…" }));
-    try {
-      const b = await api(`/api/book?token=${encodeURIComponent(token)}`);
-      if (!box.isConnected) return;
-      if (b.available === false) { box.replaceChildren(el("p", { class: "muted", text: "Nobody is buying or selling this outcome right now." })); return; }
-      const max = Math.max(1, ...b.bids.map((x) => x.size), ...b.asks.map((x) => x.size));
-      const col = (title, rows, cls) => el("div", null, el("h3", { text: title }), rows.length ? rows.slice(0, 6).map((l) =>
-        el("div", { class: `lvl ${cls}` }, el("i", { style: `width:${(l.size / max) * 100}%` }), el("span", { text: pct(l.price, 1) }), el("span", { text: `${Math.round(l.size).toLocaleString()} shares` }))) : el("p", { class: "muted small", text: "No orders" }));
-      const spread = b.bids[0] && b.asks[0] ? b.asks[0].price - b.bids[0].price : null;
-      box.replaceChildren(
-        el("div", { class: "book" }, col(`Buyers · ${name}`, b.bids, "b"), col(`Sellers · ${name}`, b.asks, "a")),
-        el("p", { class: "muted small", style: "margin-top:12px", text: `Spread ${spread == null ? "unavailable" : (spread * 100).toFixed(1) + " pts"}. This is the resting order book, not trading volume. Book time ${when(b.bookTime)}.` }));
-    } catch (e) { box.replaceChildren(errBox("Live orders unavailable", e.message)); }
-  }
-
-  async function drawChart(box, token, iv) {
-    if (!token) { box.replaceChildren(el("div", { class: "chart-empty", text: "No price history for this outcome." })); return; }
-    try {
-      const h = await api(`/api/history?token=${encodeURIComponent(token)}&interval=${iv}`);
-      if (!box.isConnected) return;
-      if (h.points.length < 2) { box.replaceChildren(el("div", { class: "chart-empty", text: "Not enough trading history to chart yet." })); return; }
-      lineChart(box, h.points);
-    } catch (e) { box.replaceChildren(el("div", { class: "chart-empty", text: `Chart unavailable: ${e.message}` })); }
-  }
-
-  function renderAll() { renderStage(); mountTicket(ticketBox, { market: sel, outcome: sel.outcomes[outcomeIdx] || "Yes", token: sel.tokenIds[outcomeIdx], eventTitle: ev.title, outcomes: sel.outcomes.length ? sel.outcomes : ["Yes", "No"], prices: sel.outcomePrices, outcomeIdx, pick: (i) => { outcomeIdx = i; renderAll(); } }); mountWorkspace(workspaceBox, { market: sel, event: ev, outcome: () => (sel.outcomes[outcomeIdx] || "Yes"), outcomeIdx: () => outcomeIdx }); }
-  renderAll();
-}
 
 
 /* ---------- progress: what is happening now, what is done ---------- */
-// A short list of steps. The one in progress shows a spinner, finished ones a tick, a failed one a cross.
-// advance(id) marks everything before it done and starts it; finish() ticks all; fail(id) crosses one.
-function progress(defs) {
-  const items = defs.map((d) => ({ ...d, node: el("li", { class: "pstep pending" }, el("span", { class: "pstep-i", "aria-hidden": "true" }), el("span", { class: "pstep-t", text: d.label })) }));
-  const node = el("ol", { class: "prog", role: "status", "aria-live": "polite" }, ...items.map((i) => i.node));
-  const set = (i, state) => { i.node.className = `pstep ${state}`; };
-  return {
-    node,
-    advance(id) { const at = items.findIndex((i) => i.id === id); if (at < 0) return; items.forEach((i, n) => { if (n < at) set(i, "done"); else if (n === at) set(i, "active"); }); },
-    finish() { items.forEach((i) => set(i, "done")); },
-    fail(id) { const i = items.find((x) => x.id === id) || items.find((x) => x.node.className.includes("active")) || items[0]; set(i, "failed"); },
-  };
-}
 
 /* ---------- sharing a call: a 16:9 picture of it, drawn on the person's own phone ---------- */
 let cardLoading = null;
@@ -1742,475 +1022,10 @@ async function openShare(data, into) {
 }
 
 /* ---------- trade ticket: preview, and an order check that sends nothing unless real orders are switched on ---------- */
-const ordersConfigFor = () => api("/api/pm/config").catch(() => ({ ordersLive: false, builderCode: null }));
+
 let geoPromise = null, ordersConfigCache = null, lastSpend = "50";   // lastSpend: what was typed, kept when the side is switched
-const geoOnce = () => (geoPromise ||= window.ClueTicket.checkGeoblock());
-async function mountTicket(box, ctx) {
-  const m = ctx.market, T = window.ClueTicket;
-  let mode = "market", book = null, bookErr = "", lastPreview = null, lastGeo = null, depositOpen = false;
-  const usd = (n) => `$${Number.isFinite(n) ? n.toFixed(2) : "0.00"}`;
-  const cents = (p) => (p == null ? "—" : `${(p * 100).toFixed(1)}¢`);
-  // The side to buy: the market's own two words (Yes and No, Up and Down, a team's name ...), each with its price.
-  const sideSeg = (ctx.outcomes || []).length > 1 ? el("div", { class: "seg side-seg", role: "group", "aria-label": "Which side to buy" }, ctx.outcomes.slice(0, 4).map((o, i) =>
-    el("button", { type: "button", "aria-pressed": String(i === ctx.outcomeIdx), text: `${o} ${cents(Number(ctx.prices && ctx.prices[i]))}`, onclick: () => ctx.pick(i) }))) : null;
-  const spend = el("input", { type: "number", min: "0", step: "1", value: lastSpend, inputmode: "decimal", "aria-label": "Amount to spend in dollars" });
-  const limitPrice = el("input", { type: "number", min: "0", max: "100", step: "0.1", inputmode: "decimal", "aria-label": "Limit price in cents" });
-  const shares = el("input", { type: "number", min: "0", step: "1", value: "10", inputmode: "decimal", "aria-label": "Number of shares" });
-  const geoBox = el("div", { class: "geo", role: "status" }, el("span", { class: "muted small", text: "Checking your location…" }));
-  const preview = el("div", { class: "tk-preview", "aria-live": "polite" });
-  const fields = el("div");
 
-  function drawFields() {
-    const f = (label, input, hint) => el("label", { class: "field" }, el("span", { text: label }), hint && el("small", { text: hint }), input);
-    fields.replaceChildren(f("Amount to spend ($)", spend, "Buys from the cheapest sellers first."));
-  }
 
-  function drawPreview() {
-    if (bookErr) { preview.replaceChildren(el("p", { class: "status err", text: bookErr })); return; }
-    if (!book) { preview.replaceChildren(el("p", { class: "muted small", text: "Loading live orders…" })); return; }
-    if (book.available === false) { preview.replaceChildren(el("p", { class: "tk-warn block", text: "Nobody is buying or selling this outcome right now, so it can’t be traded. Pick another question above." })); return; }
-    const r = T.previewBuy({
-      mode, asks: book.asks, bestBid: book.bids[0]?.price ?? null,
-      spend: Number(spend.value), shares: Number(shares.value), limitPrice: Number(limitPrice.value) / 100,
-      feesEnabled: m.feesEnabled, feeRate: m.feeRate, ...rulesOf(book), accepting: m.acceptingOrders, builderFeeBps: 0,
-    });
-    lastPreview = r; syncOrder();
-    const row = (k, v) => el("div", { class: "tk-row" }, el("span", { class: "muted", text: k }), el("b", { class: "num", text: v }));
-    const total = r.sharesFilled + r.restingShares;
-    preview.replaceChildren(...[
-      ...(total > 0 ? [
-        r.sharesFilled > 0 ? row("You'd get", `${r.sharesFilled.toFixed(2)} shares · ${cents(r.avgPrice)} each`) : null,
-        r.restingShares > 0 ? row("Waiting for a seller", `${r.restingShares.toFixed(2)} shares at ${cents(r.restingPrice)}`) : null,
-        row("You pay", usd(r.cost)),
-        row("Fee", m.feesEnabled ? `${usd(r.platformFee)} · none from Clue` : "none"),
-        el("div", { class: "tk-outcomes" },
-          el("div", { class: "tk-win" }, el("small", { text: `If "${ctx.outcome}" happens` }), el("b", { class: "num", text: `+${usd(r.profitIfWin ?? 0)}` }), el("small", { text: `you receive ${usd(total)}` })),
-          el("div", { class: "tk-lose" }, el("small", { text: "If it doesn't" }), el("b", { class: "num", text: `−${usd(r.cost + r.platformFee)}` }), el("small", { text: "you lose what you paid" }))),
-      ] : []),
-      ...r.warnings.map((w) => el("p", { class: `tk-warn ${w.level}`, text: w.text })),
-      el("p", { class: "muted small", style: "margin-top:8px", text: `Live prices${book.bookTime ? ` at ${new Date(book.bookTime).toLocaleTimeString()}` : ""}. The final price and fee are confirmed when you order.` }),
-    ].filter(Boolean));
-  }
-
-  // The Add money panel holds what the person is typing, a price, a deposit address and a running status. It is built once and put back
-  // as it was whenever the account line is redrawn (a balance refresh redraws it every 30 seconds), never rebuilt.
-  let depositNode = null, depositWallet = null;
-  function depositNodeFor(geo, wallet) {
-    if (!depositNode || depositWallet !== wallet) { depositNode = depositPanel(geo); depositWallet = wallet; }
-    return depositNode;
-  }
-
-  // Reads the balance and redraws the account line. Safe to call often: one read at a time.
-  // There is no timer. The balance is read when the card opens, after an order fills, after a deposit finishes, when the person taps the balance,
-  // and when they come back to the tab. It never reads in the background while someone is adding money.
-  let cashAsking = false;
-  const onVisible = () => {
-    if (!box.isConnected) { document.removeEventListener("visibilitychange", onVisible); return; }
-    if (!document.hidden && tradingSetup && !depositOpen) refreshCash();
-  };
-  document.addEventListener("visibilitychange", onVisible);
-  async function refreshCash(asked) {
-    if (!tradingSetup || cashAsking) return;
-    cashAsking = true;
-    try {
-      const wallet = tradingSetup.wallet, cash = await readCash(wallet);
-      if (tradingSetup && tradingSetup.wallet === wallet) {
-        const before = `${tradingSetup.balance}|${tradingSetup.cashFailed}`;
-        tradingSetup = cash === null ? { ...tradingSetup, cashFailed: tradingSetup.balance == null } : { ...tradingSetup, balance: cash, cashFailed: false };
-        if (lastGeo && before !== `${tradingSetup.balance}|${tradingSetup.cashFailed}`) drawChecklist(lastGeo);   // only when something changed
-      }
-    } finally { cashAsking = false; }
-  }
-
-  // ---- ordering: every check is repeated on a fresh book at the moment of ordering ----
-  // Every market has its own minimum size and price step. The live book reports the real ones; the listing is only a fallback.
-  const rulesOf = (b) => ({ minSize: Number(b && b.minOrderSize) || m.minOrderSize, tickSize: Number(b && b.tickSize) || m.tickSize });
-  const orderOut = el("div", { class: "order-out", role: "status", "aria-live": "polite" });
-  const orderNote = el("p", { class: "order-note muted small" });
-  const placeBtn = el("button", { class: "btn dark tk-submit", type: "button", disabled: true, text: "Review my order", onclick: () => submitOrder() });
-  // asked again when a different person signs in, because real orders can be switched on for one account only
-  const ordersConfig = () => {
-    const id = user ? user.id : "";
-    if (!ordersConfigCache || ordersConfigCache.id !== id) ordersConfigCache = { id, promise: api("/api/pm/config").catch(() => ({ ordersLive: false, builderCode: null })) };
-    return ordersConfigCache.promise;
-  };
-  const planFor = (preview) => T.orderPlan({
-    preview: mode === "market" ? preview : null, signedIn: Boolean(user), geo: lastGeo, setUp: Boolean(tradingSetup), balance: tradingSetup ? (tradingSetup.balance == null ? Number.MAX_SAFE_INTEGER : tradingSetup.balance) : null,
-    accepting: m.acceptingOrders, ...rulesOf(book),
-  });
-  const previewOn = (b) => T.previewBuy({ mode: "market", asks: b.asks, bestBid: b.bids[0]?.price ?? null, spend: Number(spend.value), feesEnabled: m.feesEnabled, feeRate: m.feeRate, ...rulesOf(b), accepting: m.acceptingOrders, builderFeeBps: 0 });
-  async function syncOrder() {
-    const cfg = await ordersConfig();
-    placeBtn.textContent = cfg.ordersLive ? "Place order" : "Review my order";
-    const p = planFor(lastPreview);
-    placeBtn.disabled = !p.ok; placeBtn.title = p.ok ? "" : p.reason;
-    orderNote.textContent = p.ok ? "" : p.reason;   // on a phone there is no hover, so the reason is written out
-  }
-  // The last look before real money moves, on the page itself (not the browser's pop-up): what is bought, what it costs, the worst price.
-  function reviewOrder(plan) {
-    return new Promise((resolve) => {
-      const row = (k, v) => el("div", { class: "tk-row" }, el("span", { class: "muted", text: k }), el("b", { class: "num", text: v }));
-      const done = (yes) => { box.removeEventListener("keydown", esc); resolve(yes); };
-      const esc = (ev) => { if (ev.key === "Escape") done(false); };
-      const go = el("button", { class: "btn primary", type: "button", text: `Confirm · ${usd(plan.expectedCost)}`, onclick: () => done(true) });
-      orderOut.className = "order-out review";
-      orderOut.replaceChildren(
-        el("b", { text: "Review your order" }),
-        row("Buy", `${ctx.outcome} · ${m.groupItemTitle || m.question}`.slice(0, 60)),
-        row("Shares", plan.shares.toFixed(2)),
-        row("You pay, at most", usd(plan.expectedCost)),
-        row("Worst price", `${cents(plan.maxPrice)} a share`),
-        el("p", { class: "muted small", text: "All or nothing. If it cannot fill completely at that price, nothing is bought and no money is spent." }),
-        el("div", { class: "share-row" }, go, el("button", { class: "btn", type: "button", text: "Cancel", onclick: () => done(false) })));
-      box.addEventListener("keydown", esc); go.focus();
-    });
-  }
-
-  async function submitOrder() {
-    placeBtn.disabled = true;
-    const show = (cls, ...nodes) => { orderOut.className = `order-out ${cls}`; orderOut.replaceChildren(...nodes); };
-    const line = (k, v) => el("div", { class: "tk-row" }, el("span", { class: "muted", text: k }), el("b", { class: "num", text: v }));
-    const ending = (kind, title, ...more) => el("div", { class: `ending ${kind}` }, el("span", { class: "ending-i", "aria-hidden": "true", text: kind === "ok" ? "✓" : kind === "bad" ? "✕" : "…" }), el("b", { text: title }), ...more);
-    try {
-      const cfg = await ordersConfig();
-      const live = cfg.ordersLive;
-      const steps = progress([{ id: "prices", label: "Checking the live prices" }, ...(live ? [{ id: "confirm", label: "Your confirmation" }] : []), { id: "account", label: "Opening your trading account" }, { id: "sign", label: "Signing with your wallet" },
-        ...(live ? [{ id: "send", label: "Sending your order" }, { id: "match", label: "Matching with sellers" }] : [])]);
-      show("working", steps.node); steps.advance("prices");
-      if (tradingSetup && tradingSetup.balance == null) {
-        await loadTrading();
-        const b = await window.clueTrading.balance();
-        if (!b.ok) { show("err", el("p", { text: b.error })); return; }
-        tradingSetup = { ...tradingSetup, balance: b.balance }; drawChecklist(lastGeo);
-      }
-      const fresh = await api(`/api/book?token=${encodeURIComponent(ctx.token)}&depth=60`);
-      book = fresh; const plan = planFor(previewOn(fresh));
-      if (!plan.ok) { show("err", el("p", { text: plan.reason })); return; }
-      if (live) {
-        steps.advance("confirm");
-        if (!(await reviewOrder(plan))) { show("", el("p", { text: "Cancelled. Nothing was sent." })); return; }
-        show("working", steps.node); steps.advance("account");
-      } else steps.advance("account");
-      await loadTrading();
-      if (live) { const perm = await ensurePermissions(); if (!perm.ok) { steps.fail("account"); show("err", el("p", { text: perm.error }), perm.detail ? el("small", { class: "err-detail", text: `(${perm.detail})` }) : null); return; } }
-      const res = await window.clueTrading.order({ assetId: ctx.token, spend: plan.spend, maxPrice: plan.maxPrice, builderCode: cfg.builderCode, send: live, onStep: (s) => steps.advance(s) });
-      if (!res.ok) { steps.fail(); show("err", steps.node, ending("bad", res.sent ? "Not filled" : "Not placed"), el("p", { text: res.error }), res.detail ? el("small", { class: "err-detail", text: `(${res.detail})` }) : null); }
-      else if (!res.sent) { steps.finish(); show("test", steps.node, ending("ok", "Checked. Your order is ready, and it was NOT sent."), line("Would spend", usd(plan.spend)), line("Worst price accepted", cents(plan.maxPrice)), line("Fills", "completely or not at all"),
-        el("p", { class: "muted small", text: "Real orders are not switched on for this account, so no money moved." })); }
-      else if (res.filled) {
-        steps.finish();
-        const sharePanel = el("div", { class: "share-panel" });
-        setTimeout(refreshCash, 4000); setTimeout(refreshCash, 15000);                  // the spent money leaves the balance a moment after the fill
-        show("ok", steps.node, ending("ok", "Done. Your order was filled."), line("Shares bought", res.shares.toFixed(2)), line("You paid", usd(res.paid)), line("Average price", cents(res.avgPrice)),
-          el("button", { class: "btn primary small", type: "button", style: "margin-top:10px", text: "Share this call", onclick: (ev) => { ev.currentTarget.hidden = true; openShare({ kind: "placed", question: m.question, side: ctx.outcome, entry: res.avgPrice, shares: res.shares, paid: res.paid }, sharePanel); } }), sharePanel);
-      } else { setTimeout(refreshCash, 5000); show("warn", steps.node, ending("wait", "Accepted, still matching"), el("p", { text: res.note })); }
-    } catch (e) { show("err", el("p", { text: e.message || "Could not check the order. Nothing was sent." })); }
-    finally { syncOrder(); }
-  }
-
-  // Putting money into the trading account: Polymarket gives the account its own address for each chain.
-  function directPanel(geo) {
-    const out = el("div", { class: "deposit" });
-    const status = el("p", { class: "status", role: "status", "aria-live": "polite" });
-    const copy = (text) => el("button", { class: "btn small", type: "button", text: "Copy", onclick: async (ev) => { try { await navigator.clipboard.writeText(text); ev.currentTarget.textContent = "Copied"; } catch { ev.currentTarget.textContent = "Select and copy"; } } });
-    const refresh = el("button", { class: "btn small", type: "button", text: "Refresh my balance", onclick: async () => {
-      refresh.disabled = true; status.className = "status"; status.textContent = "Checking your balance…";
-      try { await loadTrading(); } catch (e) { status.className = "status err"; status.textContent = e.message; refresh.disabled = false; return; }
-      const r = await window.clueTrading.balance(); refresh.disabled = false;
-      if (r.ok) { tradingSetup = { ...tradingSetup, balance: r.balance }; drawChecklist(geo); } else { status.className = "status err"; status.textContent = r.error; }
-    } });
-    const show = el("button", { class: "btn small", type: "button", text: "Show my deposit address", onclick: async () => {
-      show.disabled = true; status.className = "status"; status.textContent = "Getting your deposit address…";
-      try { await confirmAccount((t) => { status.textContent = t; }); } catch (e) { status.className = "status err"; status.textContent = e.message; show.disabled = false; return; }
-      const cfg = await ordersConfig();
-      const [a, mins] = await Promise.all([window.clueTrading.depositAddresses(tradingSetup.wallet, cfg.builderCode), window.clueTrading.depositMinimums()]);
-      if (!a.ok) { status.className = "status err"; status.textContent = a.error; show.disabled = false; return; }
-      const choices = [
-        { id: "svm", label: "Solana", token: "USDC", addr: a.svm, min: mins.solana },
-        { id: "evm", label: "Polygon", token: "USDC", addr: a.evm, min: mins.polygon },
-      ].filter((c) => T.validDepositAddress(c.id, c.addr));
-      if (!choices.length) { status.className = "status err"; status.textContent = "Polymarket returned an address Clue could not check, so it is not shown. Try again in a minute."; show.disabled = false; return; }
-      const detail = el("div");
-      const pick = (c) => detail.replaceChildren(
-        el("p", { class: "small" }, "Send ", el("b", { text: `${c.token} on ${c.label}` }), c.min ? ` (at least $${c.min})` : "", " to:"),
-        el("div", { class: "acct-addr" }, el("code", { text: c.addr }), copy(c.addr)),
-        el("p", { class: "tk-warn warn", text: `Send only ${c.token} on ${c.label}. Other coins, or the same coin on another chain, can be lost for good. Anything under the minimum is not processed.` }),
-        el("p", { class: "muted small", text: "This address belongs to your trading account only. It can take a few minutes to arrive. Tap Refresh my balance to check." }));
-      const seg2 = el("div", { class: "seg", role: "group", "aria-label": "Where is your money" }, choices.map((c, i) => el("button", { type: "button", text: c.label, "aria-pressed": String(i === 0), onclick: (ev) => { seg2.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", "false")); ev.currentTarget.setAttribute("aria-pressed", "true"); pick(c); } })));
-      status.textContent = ""; out.replaceChildren(seg2, detail, refresh, status); pick(choices[0]);
-    } });
-    out.append(show, refresh, status);
-    return out;
-  }
-
-  // Before a deposit address is shown, read the real trading account from the wallet and fix the saved one if it differs.
-  // This is the one place a wrong address would cost money, so it is checked, not trusted.
-  async function confirmAccount(say) {
-    if (tradingSetup && tradingSetup.confirmedFor === user.id) return;                  // already checked on this page, so a second tap is quick
-    say("Checking your trading account. This can take a few seconds…");
-    await loadTrading();
-    const r = await window.clueTrading.balance();
-    if (!r.ok) throw new Error(r.detail ? `${r.error} (${r.detail})` : r.error);
-    if (isAddr(r.wallet) && r.wallet.toLowerCase() !== String(tradingSetup.wallet || "").toLowerCase()) tradingSetup = { ...tradingSetup, wallet: r.wallet, signer: r.signer };
-    tradingSetup = { ...tradingSetup, balance: r.balance, confirmedFor: user.id }; rememberSetup(user.id, tradingSetup);
-  }
-
-  // ---- Adding money from NEAR or any other chain, carried by NEAR Intents ----
-  // The person picks a coin they hold; Clue asks NEAR Intents for the price, then for a one-time deposit address. Whatever is sent there
-  // arrives as USDC at the person's own Polymarket deposit address. Clue never holds the money.
-  const WORDS = { waiting: "Waiting for your deposit…", seen: "Deposit seen. Swapping it now…", swapping: "Swapping it now…", short: "You sent less than the amount. Send the rest, or it will be returned.", refunded: "The swap could not finish, so your money was returned to your refund address.", failed: "The swap failed. If you sent money, it will be returned to your refund address." };
-  function intentsPanel(geo) {
-    const out = el("div", { class: "intents" });
-    let assets = null, quoteInfo = null, timer = null, edited = false;
-    const status = el("p", { class: "status", role: "status", "aria-live": "polite" });
-    const say = (t, cls = "") => { status.className = `status ${cls}`; status.textContent = t; };
-    const copy = (text) => el("button", { class: "btn small", type: "button", text: "Copy", onclick: async (ev) => { try { await navigator.clipboard.writeText(text); ev.currentTarget.textContent = "Copied"; } catch { ev.currentTarget.textContent = "Select and copy"; } } });
-    let picked = null;                                                       // the coin chosen, by its id
-    const amount = el("input", { type: "text", inputmode: "decimal", placeholder: "2", "aria-label": "How much you will send", autocomplete: "off" });
-    const refund = el("input", { type: "text", placeholder: "", "aria-label": "Where to return your money if the swap cannot finish", autocomplete: "off", spellcheck: "false" });
-    const hint = el("small", { class: "muted" });
-    const refundHint = el("small", { class: "muted" });
-    const result = el("div", { class: "intents-result" });
-    const chosen = () => (assets || []).find((x) => x.assetId === picked);
-    // A coin with its logo, and the logo of the chain it is on in the corner. The logos ship with Clue (public/assets/coins).
-    const LOGO = { wNEAR: "near", USDC: "usdc", USDT: "usdt", ETH: "eth", SOL: "sol" };
-    const coinOf = (x) => el("span", { class: "coin" }, el("img", { class: "coin-main", src: `/assets/coins/${LOGO[x.symbol] || "near"}.svg`, alt: "", width: "34", height: "34" }), el("img", { class: "coin-chain", src: `/assets/coins/chain-${x.chain}.svg`, alt: "", width: "16", height: "16" }));
-    const coinText = (x) => el("span", { class: "coin-text" }, el("b", { text: x.symbol }), el("small", { class: "muted", text: x.symbol === "wNEAR" ? "wrapped NEAR, on NEAR" : `on ${x.chainName}` }));
-    const coinList = el("div", { class: "coin-list", role: "listbox", "aria-label": "Coins you can send", hidden: true });
-    const coinBtn = el("button", { class: "coin-btn", type: "button", "aria-haspopup": "listbox", "aria-expanded": "false", onclick: () => { coinList.hidden = !coinList.hidden; coinBtn.setAttribute("aria-expanded", String(!coinList.hidden)); } });
-    const picker = el("div", { class: "coin-picker" }, coinBtn, coinList);
-    function drawPicker() {
-      const x = chosen(); if (!x) return;
-      coinBtn.replaceChildren(coinOf(x), coinText(x), el("span", { class: "coin-chev", "aria-hidden": "true", text: "▾" }));
-      coinList.replaceChildren(...assets.map((o) => el("button", { type: "button", class: "coin-opt", role: "option", "aria-selected": String(o.assetId === picked), onclick: () => choose(o.assetId) }, coinOf(o), coinText(o))));
-    }
-    function choose(id) { picked = id; coinList.hidden = true; coinBtn.setAttribute("aria-expanded", "false"); edited = false; quoteInfo = null; result.replaceChildren(); setRefundDefault(); drawHint(); drawPicker(); }
-    const usdOf = () => { const x = chosen(), n = Number(amount.value); return x && Number.isFinite(n) ? n * x.price : 0; };
-    function setRefundDefault() {
-      const x = chosen(); if (!x || edited) return;
-      refund.value = x.refundKind === "near" ? (user && String(user.id).startsWith("near:") ? user.name : "") : x.refundKind === "evm" ? ((tradingSetup && tradingSetup.signer) || "") : "";
-      refund.placeholder = x.refundKind === "near" ? "yourname.near" : x.refundKind === "sol" ? "Your Solana address" : "0x…";
-      refundHint.textContent = x.refundKind === "near" ? "Your NEAR account. It has to exist." : x.refundKind === "evm" ? "Your wallet. It is filled in for you." : "A Solana address you control.";
-    }
-    let lim = { minUsd: 2.5, maxUsd: 50000 };
-    function drawHint() { const u = usdOf(), floor = `The smallest amount is about $${lim.minUsd.toFixed(2)}.`; hint.textContent = u > 0 ? `About $${u.toFixed(2)}. ${floor}` : floor; }
-    const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
-
-    async function ask(dry) {
-      const x = chosen();
-      return post("/api/fund/intents/quote", { assetId: x.assetId, amount: amount.value.trim(), refundTo: refund.value.trim(), wallet: tradingSetup.wallet, dry });
-    }
-    const price = el("button", { class: "btn primary small", type: "button", text: "See what I’d get", onclick: async () => {
-      price.disabled = true; stop(); result.replaceChildren(); say("Getting the price…");
-      try { quoteInfo = await ask(true); } catch (e) { say(e.message, "err"); price.disabled = false; return; }
-      price.disabled = false; say("");
-      const q = quoteInfo;
-      result.replaceChildren(el("div", { class: "receipt" },
-        el("dl", { class: "fund-dl" },
-          el("dt", { text: "You send" }), el("dd", { class: "num", text: `${q.send.amount} ${q.send.symbol} on ${q.send.chain} (about $${q.send.usd.toFixed(2)})` }),
-          el("dt", { text: "You get about" }), el("dd", { class: "num", text: `${q.receive.amount} USDC in your trading account` }),
-          q.receive.minimum ? el("dt", { text: "At worst" }) : null, q.receive.minimum ? el("dd", { class: "num", text: `${q.receive.minimum} USDC` }) : null,
-          q.seconds != null ? el("dt", { text: "Takes" }) : null, q.seconds != null ? el("dd", { class: "num", text: `about ${q.seconds} seconds, plus a minute or two for your trading account` }) : null)),
-        el("button", { class: "btn dark small", type: "button", text: "Get my deposit address", onclick: (ev) => deposit(ev.currentTarget) }));
-    } });
-
-    async function deposit(btn) {
-      btn.disabled = true;
-      let q;
-      try { await confirmAccount(say); say("Getting your deposit address…"); q = await ask(false); } catch (e) { say(e.message, "err"); btn.disabled = false; return; }
-      loadMine();
-      say("");
-      const until = new Date(q.deadline);
-      result.replaceChildren(...kids(
-        el("p", { class: "small" }, "Send exactly ", el("b", { text: `${q.send.amount} ${q.send.symbol}` }), " on ", el("b", { text: q.send.chain }), " to:"),
-        el("div", { class: "acct-addr" }, el("code", { text: q.depositAddress }), copy(q.depositAddress)),
-        q.depositMemo ? el("p", { class: "small" }, "Memo: ", el("code", { text: q.depositMemo })) : null,
-        el("p", { class: "tk-warn warn", text: `Send only ${q.send.symbol} on ${q.send.chain}, from a wallet you control, before ${Number.isFinite(until.getTime()) ? until.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "the deadline"}. This address is for this one swap. If it cannot finish, your money is returned to ${q.refundTo}.` }),
-        el("p", { class: "muted small", text: "Swapped by NEAR Intents. Clue never holds your money." })));
-      const live = el("p", { class: "status working", role: "status", "aria-live": "polite", text: WORDS.waiting });
-      const after = el("div");
-      result.append(live, after);
-      const poll = async () => {
-        if (!out.isConnected) { stop(); return; }
-        let s; try { s = await api(`/api/fund/intents/status?deposit=${encodeURIComponent(q.depositAddress)}`); } catch { return; }
-        if (s.state === "done") {
-          stop(); setTimeout(refreshCash, 5000); setTimeout(refreshCash, 30000);
-          live.className = "status ok"; live.textContent = `Done. ${s.delivered && s.delivered.amount ? `${s.delivered.amount} USDC` : "Your money"} is on its way to your trading account.`;
-          after.replaceChildren(el("p", { class: "muted small", text: "Polymarket turns it into trading money in a minute or two. Then your balance shows it." }), refreshBtn());
-        } else if (s.state === "refunded" || s.state === "failed") { stop(); live.className = "status err"; live.textContent = WORDS[s.state]; }
-        else { live.className = "status working"; live.textContent = WORDS[s.state] || WORDS.swapping; }
-      };
-      timer = setInterval(poll, 6000); poll();
-    }
-    function refreshBtn() {
-      const b = el("button", { class: "btn small", type: "button", text: "Refresh my balance", onclick: async () => {
-        b.disabled = true;
-        try { await loadTrading(); const r = await window.clueTrading.balance(); if (r.ok) { tradingSetup = { ...tradingSetup, balance: r.balance }; drawChecklist(geo); return; } say(r.error, "err"); } catch (e) { say(e.message, "err"); }
-        b.disabled = false;
-      } });
-      return b;
-    }
-
-    // ---- Every deposit, and where it is. It is read from the server, so it is still here after a refresh. ----
-    const mine = el("div", { class: "my-deposits" });
-    const ago = (iso) => { const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000)); return s < 90 ? "just now" : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
-    const minsSince = (iso) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
-    const lineFor = (d) => {
-      if (d.state === "done") return { cls: "ok", text: `Done. ${d.delivered ? `${d.delivered} USDC` : "Your money"} is on its way to your trading account. Your balance shows it in a minute or two.` };
-      if (d.state === "refunded") return { cls: "err", text: "The swap could not finish, so your money was returned to your refund address." };
-      if (d.state === "failed") return { cls: "err", text: "The swap failed. If you sent money, it is returned to your refund address." };
-      if (d.state === "short") return { cls: "err", text: "You sent less than the amount. Send the rest, or it will be returned." };
-      if (d.expired) return { cls: "", text: "No deposit arrived before the deadline, so nothing was swapped. You can ignore this one." };
-      if (d.state === "waiting") return { cls: "working", text: "Waiting for your deposit to arrive…" };
-      const m = minsSince(d.createdAt);
-      return { cls: "working", text: m >= 5 ? `Still swapping, ${m} minutes so far. This is taking longer than usual, but your money is safe: it will arrive or be returned to your refund address.` : "Swapping it now. This usually takes a minute or two." };
-    };
-    // What is still on its way goes at the top, where a person waiting will look. Finished ones go below.
-    const minePending = el("div", { class: "my-deposits pending" });
-    const rowFor = (d) => {
-      const l = lineFor(d), pending = !(d.final || d.expired);
-      const by = pending && d.deadline && Date.parse(d.deadline) > Date.now() ? new Date(d.deadline).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
-      return el("div", { class: "md-row" },
-        el("div", { class: "md-top" }, el("b", { text: `${d.send.amount} ${d.send.symbol} on ${d.send.chain}` }), el("small", { class: "muted", text: `${d.send.usd ? `about $${Number(d.send.usd).toFixed(2)} · ` : ""}${ago(d.createdAt)}` })),
-        el("p", { class: `status ${l.cls}`, text: l.text }),
-        ...kids(
-          by ? el("p", { class: "small muted", text: `If it is not finished by ${by}, it is returned${d.refundTo ? ` to ${d.refundTo}` : " to your refund address"}.` }) : null,
-          pending ? el("div", { class: "acct-addr" }, el("code", { text: d.depositAddress }), copy(d.depositAddress)) : null,
-          pending ? el("a", { class: "small", href: `https://explorer.near-intents.org/transactions/${encodeURIComponent(d.depositAddress)}?referral=clue`, target: "_blank", rel: "noopener noreferrer", text: "See it on NEAR Intents ↗" }) : null));
-    };
-    function drawMine(list) {
-      const onItsWay = list.filter((x) => !x.final && !x.expired), rest = list.filter((x) => x.final || x.expired).slice(0, 3);
-      minePending.replaceChildren(...(onItsWay.length ? [el("h4", { class: "md-title", text: onItsWay.length === 1 ? "Your deposit is on its way" : "Your deposits are on their way" }), ...onItsWay.map(rowFor)] : []));
-      mine.replaceChildren(...(rest.length ? [el("h4", { class: "md-title", text: "Recent deposits" }), ...rest.map(rowFor)] : []), oldBox);
-    }
-    // Sent one before this list existed, or from elsewhere? Paste its address and see where it is.
-    const oldIn = el("input", { type: "text", placeholder: "Paste the deposit address you sent to", "aria-label": "Deposit address", autocomplete: "off", spellcheck: "false" });
-    const oldOut = el("p", { class: "status", role: "status", "aria-live": "polite" });
-    const oldBtn = el("button", { class: "btn small", type: "button", text: "Check", onclick: async () => {
-      const a = oldIn.value.trim();
-      if (a.length < 10) { oldOut.className = "status err"; oldOut.textContent = "Paste the whole address you sent to."; return; }
-      oldBtn.disabled = true; oldOut.className = "status working"; oldOut.textContent = "Checking…";
-      try {
-        const s = await api(`/api/fund/intents/status?deposit=${encodeURIComponent(a)}`);
-        if (s.state === "waiting") { oldOut.className = "status"; oldOut.textContent = "Nothing seen at this address yet. Check that you pasted the whole address, and that the money was sent to it."; }
-        else { const l = lineFor({ state: s.state, delivered: s.delivered && s.delivered.amount, createdAt: (s.quote && s.quote.createdAt) || new Date().toISOString(), expired: false }); oldOut.className = `status ${l.cls}`; oldOut.textContent = l.text;
-          // Keep it: it joins the list above, so it is still there after a refresh.
-          try { const t = await post("/api/fund/deposits/track", { depositAddress: a }); if (t && t.tracked) { oldOut.textContent += " It is now in your deposits above."; oldIn.value = ""; loadMine(); } } catch { /* the status above is still shown */ }
-        }
-      } catch (e) { oldOut.className = "status err"; oldOut.textContent = e.message || "Could not check right now. Try again in a minute."; }
-      oldBtn.disabled = false;
-    } });
-    const oldBox = el("details", { class: "md-old" }, el("summary", { text: "Sent one earlier? Check it by its address" }), el("div", { class: "md-old-row" }, oldIn, oldBtn), oldOut);
-    const seen = new Map(); let mineTimer = null;
-    async function loadMine() {
-      clearTimeout(mineTimer);
-      let d; try { d = await api("/api/fund/deposits"); } catch { return; }
-      const list = d.deposits || []; drawMine(list);
-      for (const x of list) { if (x.state === "done" && seen.has(x.id) && seen.get(x.id) !== "done") { setTimeout(refreshCash, 5000); setTimeout(refreshCash, 30000); } seen.set(x.id, x.state); }
-      if (list.some((x) => !x.final && !x.expired)) mineTimer = setTimeout(loadMine, 10000);       // keep looking while one is on its way
-    }
-
-    amount.addEventListener("input", () => { quoteInfo = null; result.replaceChildren(); drawHint(); });
-    refund.addEventListener("input", () => { edited = true; quoteInfo = null; result.replaceChildren(); });
-
-    out.replaceChildren(el("p", { class: "muted small", text: "Loading what you can send…" }));
-    api("/api/fund/intents/assets").then((d) => {
-      assets = d.assets || []; if (d.limits) lim = d.limits;
-      if (!assets.length) { out.replaceChildren(el("p", { class: "status err", text: "Adding money from other chains is not available right now. Try again in a minute." })); return; }
-      picked = assets[0].assetId;
-      const field = (title, input, ...extra) => el("label", { class: "field" }, el("span", { text: title }), input, ...extra);
-      out.replaceChildren(
-        minePending,
-        el("p", { class: "small" }, "Send NEAR or a coin from another chain. ", el("b", { text: "NEAR Intents" }), " swaps it and delivers it to your trading account."),
-        el("div", { class: "field" }, el("span", { text: "Where is your money?" }), picker), field("How much?", amount, hint), field("If it can’t finish, return it to", refund, refundHint), price, result, status, mine);
-      setRefundDefault(); drawHint(); drawPicker(); loadMine();
-    }).catch((e) => out.replaceChildren(el("p", { class: "status err", text: e.message || "Adding money from other chains is not available right now." })));
-    return out;
-  }
-
-  // The panel under "Add money": direct deposit addresses for Solana or Polygon.
-  function depositPanel(geo) {
-    const box = el("div", { class: "deposit-choice" });
-    const body = el("div");
-    const modes = [["direct", "Solana or Polygon", () => directPanel(geo)]];
-    const seg = el("div", { class: "seg", role: "group", "aria-label": "How to add money" }, modes.map(([id, text], i) => el("button", { type: "button", text, "aria-pressed": String(i === 0), onclick: (ev) => {
-      seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", "false")); ev.currentTarget.setAttribute("aria-pressed", "true");
-      body.replaceChildren(modes.find((m) => m[0] === id)[2]());
-    } })));
-    body.replaceChildren(modes[0][2]());
-    if (modes.length > 1) box.append(seg);
-    box.append(body);
-    return box;
-  }
-
-  // After a refresh, a deposit that is still on its way opens Add money by itself, so the person sees where it is.
-  let depositsAsked = false;
-  function watchDeposits() {
-    if (depositsAsked || !user) return; depositsAsked = true;
-    api("/api/fund/deposits").then((d) => { if ((d.deposits || []).some((x) => !x.final && !x.expired) && !depositOpen) { depositOpen = true; if (lastGeo) drawChecklist(lastGeo); } }).catch(() => {});
-  }
-  function drawChecklist(geo) {
-    const isPrivy = user && String(user.id || "").startsWith("privy:"), isNear = user && String(user.id || "").startsWith("near:");
-    if (isPrivy && !tradingSetup) tradingSetup = savedSetup(user.id);
-    if (isPrivy && !tradingSetup && accountLookup.id !== user.id) {
-      accountLookup = { id: user.id, state: "pending" };
-      api("/api/trading/account").then((d) => {
-        accountLookup.state = d.account ? "found" : "none";
-        if (d.account && isAddr(d.account.wallet) && user && !tradingSetup) { tradingSetup = { signer: isAddr(d.account.signer) ? d.account.signer : null, wallet: d.account.wallet, approved: true, balance: null }; try { localStorage.setItem(setupKey(user.id), JSON.stringify({ signer: tradingSetup.signer, wallet: tradingSetup.wallet })); } catch { /* fine */ } }
-        drawChecklist(geo);
-      }).catch(() => { accountLookup.state = "none"; drawChecklist(geo); });
-    }
-    lastGeo = geo; syncOrder();
-    const t = tradingSetup;
-    const status = el("p", { class: "status", role: "status", "aria-live": "polite" });
-    const strip = (text, action, tone = "") => el("div", { class: `acct-strip ${tone}` }, typeof text === "string" ? el("span", { class: "as-text", text }) : text, action);
-    let line;
-    if (geo.state === "blocked") line = strip(`Trading isn't available in ${[geo.region, geo.country].filter(Boolean).join(", ") || "your location"}.`, null, "bad");
-    else if (geo.state !== "ok") line = strip("Couldn't check your location, so trading is off.", null, "bad");
-    else if (!user) line = strip("Sign in to trade.", el("button", { class: "btn small", type: "button", text: "Sign in", onclick: () => openAccountDialog("Sign in to trade.") }));
-    else if (isNear) line = strip("Trading needs an email or Ethereum sign-in.", null);
-    else if (isPrivy && !t && accountLookup.state === "pending") line = strip("Checking your trading account…", null);
-    else if (isPrivy && !t) {
-      const go = el("button", { class: "btn primary small", type: "button", text: "Set up trading", onclick: async () => {
-        go.disabled = true; status.className = "status";
-        const pr = progress([{ id: "load", label: "Getting ready" }, { id: "wallet", label: "Setting up your trading account" }, { id: "permissions", label: "Setting permission to trade" }, { id: "balance", label: "Checking your balance" }]);
-        status.className = "status"; status.replaceChildren(pr.node, el("small", { class: "muted", text: "Approve it in your wallet if it asks." })); pr.advance("load");
-        try { await loadTrading(); } catch (e) { pr.fail("load"); status.className = "status err"; status.append(el("p", { text: e.message })); go.disabled = false; return; }
-        const r = await window.clueTrading.setup((step) => pr.advance(step));
-        if (r.ok) { pr.finish(); tradingSetup = r; rememberSetup(user.id, r); setTimeout(() => drawChecklist(geo), 700); } else { pr.fail(); status.className = "status err"; status.append(el("p", { text: r.error }), r.detail ? el("small", { class: "err-detail", text: ` (${r.detail})` }) : null); go.disabled = false; }
-      } });
-      line = strip("Trading isn't set up yet.", go);
-    } else if (t) {
-      watchDeposits();
-      if (t.balance == null && !t.cashFailed && !cashAsking) refreshCash();
-      line = strip(t.balance != null ? el("button", { class: "as-text as-cash", type: "button", title: "Tap to refresh your balance", "aria-label": `Balance $${t.balance.toFixed(2)}. Tap to refresh.`, onclick: () => refreshCash(true) }, el("small", { class: "muted", text: "Balance ↻" }), el("b", { class: "num", text: `$${t.balance.toFixed(2)}` }))
-        : t.cashFailed ? "Ready to trade" : "Checking your balance…", el("button", { class: "btn small", type: "button", text: depositOpen ? "Hide" : "Add money", onclick: () => { depositOpen = !depositOpen; drawChecklist(geo); } }), "ok");
-    }
-    geoBox.replaceChildren(...kids(line, t && depositOpen ? depositNodeFor(geo, t.wallet) : null, status));
-  }
-
-  function draw() { drawFields(); drawPreview(); }
-  box.replaceChildren(
-    el("div", { class: "panel-head tk-head" }, el("h2", { text: "Trade" })),
-    el("div", { class: "pad" },
-      geoBox,
-      sideSeg ? el("p", { class: "muted small", style: "margin:12px 0 6px" }, "Pick a side") : null,
-      sideSeg,
-      el("p", { class: "small", style: "margin-top:10px" }, el("b", { text: `Buy "${ctx.outcome}"` }), el("span", { class: "muted", text: ` · ${m.groupItemTitle || m.question}` })),
-      fields, preview,
-      placeBtn, orderNote, orderOut));
-  [spend, limitPrice, shares].forEach((i) => i.addEventListener("input", drawPreview));
-  spend.addEventListener("input", () => { lastSpend = spend.value; });
-  draw();
-  geoOnce().then(drawChecklist);
-  if (!ctx.token) { bookErr = "No live orders for this outcome."; drawPreview(); return; }
-  try {
-    book = await api(`/api/book?token=${encodeURIComponent(ctx.token)}&depth=60`);
-    if (!box.isConnected) return;
-    if (!limitPrice.value && book.asks[0]) limitPrice.value = (book.asks[0].price * 100).toFixed(1);
-    draw();
-  } catch (e) { bookErr = `Couldn't load live orders: ${e.message}`; drawPreview(); }
-}
 
 /* SVG line chart with hover read-out */
 function lineChart(box, pts) {
@@ -2389,33 +1204,10 @@ function mountWorkspace(container, ctx) {
 async function askView(qs, stale) {
   const presetQ = qs.get("q") || "";
   const holder = el("aside", { class: "card" });
-  let linked = null;
-  const linkedBox = el("div");
-  const pickBox = el("div", { class: "pick" });
-  const searchIn = el("input", { type: "text", placeholder: "Search for a market to connect (optional)", "aria-label": "Search for a market", style: "width:100%;height:42px;border:1px solid var(--line-strong);border-radius:10px;padding:0 12px;background:var(--surface)" });
-  searchIn.addEventListener("keydown", async (e) => {
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    const v = searchIn.value.trim(); if (v.length < 2) return;
-    pickBox.replaceChildren(el("p", { class: "muted small", text: "Searching markets…" }));
-    try {
-      const d = await api(`/api/events?q=${encodeURIComponent(v)}`);
-      pickBox.replaceChildren(d.events.length ? el("div", { class: "pick-list" }, d.events.slice(0, 6).map((ev) => el("button", { type: "button", onclick: () => connect(ev.markets[0]) }, el("span", { text: ev.markets[0].question }), el("b", { class: "num", text: pct(ev.markets[0].outcomePrices[0]) })))) : el("p", { class: "muted small", text: "No open markets found. You can still research the question on its own." }));
-    } catch (er) { pickBox.replaceChildren(errBox("Search failed", er.message)); }
-  });
-  function connect(m) {
-    linked = m; pickBox.replaceChildren();
-    linkedBox.replaceChildren(el("div", { class: "linked" }, el("span", null, el("strong", { text: "Connected market: " }), m.question), el("button", { class: "btn small", type: "button", text: "Remove", onclick: () => { linked = null; linkedBox.replaceChildren(); remount(); } })));
-    remount();
-  }
-  function remount() { mountWorkspace(holder, { market: linked, question: linked ? linked.question : presetQ }); }
+  const remount = () => mountWorkspace(holder, { market: null, question: presetQ });
   app.replaceChildren(el("div", { class: "ask-page" },
     el("h1", { text: "What do you want to understand?" }),
-    el("p", { text: "Ask about anything. Clue looks for sources on both sides, tells you where the evidence is thin, and lets you record your own forecast to revisit later. A market is optional context." }),
-    el("section", { class: "card ask-box" },
-      el("strong", { text: "Optional: connect a real market" }),
-      el("p", { class: "muted small", style: "margin:2px 0 10px", text: "Pulls in the exact question, rules and current price. Press Enter to search." }),
-      searchIn, pickBox, linkedBox),
+    el("p", { text: "Ask about anything. Clue looks for sources on both sides, tells you where the evidence is thin, and lets you record your own forecast to revisit later." }),
     holder));
   remount();
 }
