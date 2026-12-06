@@ -76,6 +76,11 @@ function Bridge() {
   return null;
 }
 
+// On a phone the wallet apps open directly. Privy's WalletConnect row opens a long mixed list led by Ethereum wallets, where Solana wallets
+// have to be searched for, so it is only offered on a computer, where it shows a QR code for a phone wallet.
+const PHONE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900);
+const WALLETS = ['phantom', 'solflare', 'jupiter', 'backpack', 'detected_solana_wallets', ...(PHONE ? [] : ['wallet_connect_qr_solana'])];
+
 export function mount(appId) {
   const el = document.createElement('div');
   el.id = 'privy-root';
@@ -85,7 +90,7 @@ export function mount(appId) {
       appId={appId}
       config={{
         loginMethods: ['email', 'google', 'wallet'],
-        appearance: { theme: 'dark', accentColor: '#ff6a2d', logo: '/assets/clue-mark-on-dark.svg', showWalletLoginFirst: false, walletChainType: 'solana-only', walletList: ['phantom', 'solflare', 'jupiter', 'backpack', 'detected_solana_wallets', 'wallet_connect_qr_solana'] },
+        appearance: { theme: 'dark', accentColor: '#ff6a2d', logo: '/assets/clue-mark-on-dark.svg', showWalletLoginFirst: false, walletChainType: 'solana-only', walletList: WALLETS },
         // People who sign in with just an email get a wallet made for them. Anyone who already has one is left alone.
         embeddedWallets: { ethereum: { createOnLogin: 'off' }, solana: { createOnLogin: 'users-without-wallets' } },
         // Phantom, Solflare and other Solana wallets through Privy's own connectors.
