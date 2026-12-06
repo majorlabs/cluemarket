@@ -1,9 +1,10 @@
 // Clue Takes in the browser: connect Solflare, seal a take on Solana, back or fade it through Jupiter.
 // Every transaction is signed in the person's own wallet. Nothing is sent from a server.
 import { Connection, PublicKey, TransactionMessage, VersionedTransaction, TransactionInstruction } from '@solana/web3.js';
-import { JUPITER, MEMO_PROGRAM, buyOrderBody, orderFromResponse, sealMemo, takeRecord, marketPrices, jupiterMarketId } from './solana-take.mjs';
+import { JUPITER, MEMO_PROGRAM, buyOrderBody, orderFromResponse, sealMemo, takeRecord, marketPrices, jupiterMarketId, edge, payoutIfRight, MIN_ORDER_USD } from './solana-take.mjs';
 
-const state = { rpc: 'https://api.mainnet-beta.solana.com', jupKey: '' };
+// The free Solana RPC refuses browser traffic with a 403, so the default is a public one that accepts it. Swap in your own with configure({ rpc }).
+const state = { rpc: 'https://solana-rpc.publicnode.com', jupKey: '' };
 const provider = () => window.solflare || (window.solana && window.solana.isSolflare ? window.solana : null);
 const conn = () => new Connection(state.rpc, 'confirmed');
 const headers = () => ({ 'Content-Type': 'application/json', ...(state.jupKey ? { 'x-api-key': state.jupKey } : {}) });
@@ -18,14 +19,27 @@ async function sendSigned(tx) {
   const p = provider();
   const signed = await p.signTransaction(tx);
   const c = conn();
-  const sig = await c.sendRawTransaction(signed.serialize(), { skipPreflight: true, maxRetries: 0 });
-  const { blockhash, lastValidBlockHeight } = await c.getLatestBlockhash('confirmed');
-  const done = await c.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed');
-  if (done.value.err) throw new Error('The transaction did not go through.');
+  const sig = await c.sendRawTransaction(signed.serialize(), { skipPreflight: true, maxRetries: 3 });
+  await confirmed(c, sig);
   return sig;
 }
 
+// Polls over plain HTTP, so it works with any RPC (no websocket needed).
+async function confirmed(c, sig) {
+  for (let i = 0; i < 40; i++) {
+    const { value } = await c.getSignatureStatuses([sig]);
+    const v = value && value[0];
+    if (v) {
+      if (v.err) throw new Error('The transaction did not go through.');
+      if (v.confirmationStatus === 'confirmed' || v.confirmationStatus === 'finalized') return;
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  throw new Error('Solana has not confirmed it yet. Check the transaction link in a minute.');
+}
+
 window.clueSolana = {
+  edge, payoutIfRight, minOrder: MIN_ORDER_USD,
   configure(o) { Object.assign(state, o || {}); },
   available: () => !!provider(),
   async connect() {
