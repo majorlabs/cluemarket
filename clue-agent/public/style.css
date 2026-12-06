@@ -575,7 +575,7 @@ html[data-theme="light"]{
   --bg:#f5f0e6;--bg-2:#efe8da;--surface:#fffdf8;--surface-2:#faf5ec;--ink:#13232d;--muted:#5d6a70;--faint:#8b958f;
   --line:rgba(19,35,45,.08);--line-strong:rgba(19,35,45,.16);
   --brand:#ec5418;--brand-2:#f59e0b;--brand-text:#b5400f;--brand-wash:rgba(236,84,24,.09);--navy:#13232d;
-  --yes:#04875b;--yes-wash:rgba(4,135,91,.1);--no:#c8372c;--no-wash:rgba(200,55,44,.08);
+  --yes:#03724d;--yes-wash:rgba(4,135,91,.1);--no:#b62f25;--no-wash:rgba(200,55,44,.08);
   --glass:rgba(255,253,248,.78);--shadow:0 1px 0 rgba(255,255,255,.8) inset,0 18px 40px -26px rgba(19,35,45,.35);
   --glow:radial-gradient(60% 60% at 50% 0%,rgba(236,84,24,.12),transparent 70%);
 }

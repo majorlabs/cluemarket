@@ -1,38 +1,38 @@
 // Server side of the memory loop: live market lookups and the journal built from a user's saved forecasts.
 import { store } from './auth.mjs';
 import { assess, summarize, validMarketId } from './memory.mjs';
+import { marketByTicker } from './world.mjs';
 
-const GAMMA = (process.env.CLUE_GAMMA_BASE || 'https://gamma-api.polymarket.com').replace(/\/+$/, '');
 const TTL_MS = Number.isFinite(Number(process.env.CLUE_LIVE_TTL_MS)) && process.env.CLUE_LIVE_TTL_MS !== undefined ? Number(process.env.CLUE_LIVE_TTL_MS) : 60_000;
 const cache = new Map();
 
-const parseList = v => { try { return Array.isArray(v) ? v : JSON.parse(v || '[]'); } catch { return []; } };
-
-// The market as Polymarket shows it now. Cached for a minute so a busy journal does not hammer Polymarket.
+// The market as World shows it now. Cached for a minute so a busy journal does not hammer World.
 export async function liveMarket(id, now = Date.now()) {
   if (!validMarketId(id)) return null;
   const hit = cache.get(id);
   if (hit && now - hit.at < TTL_MS) return hit.data;
   let data = null;
   try {
-    const response = await fetch(`${GAMMA}/markets/${id}`, { signal: AbortSignal.timeout(8000), headers: { accept: 'application/json' } });
-    if (response.ok) {
-      const m = await response.json();
-      data = { closed: Boolean(m.closed), outcomePrices: parseList(m.outcomePrices), outcomes: parseList(m.outcomes), endDate: m.endDate || null, question: m.question || null, rules: typeof m.description === 'string' ? m.description : null, eventSlug: m.events?.[0]?.slug || null };
+    const m = await marketByTicker(id, process.env, TTL_MS);
+    if (m) {
+      const result = m.result === 'yes' || m.result === 'no' ? m.result : null;
+      const closed = Boolean(result) || ['closed', 'settled', 'finalized', 'resolved'].includes(String(m.status || '').toLowerCase());
+      const outcomePrices = result ? (result === 'yes' ? ['1', '0'] : ['0', '1']) : [m.yes, m.no].map((p) => (p === null || p === undefined ? null : String(p)));
+      data = { closed, outcomePrices, outcomes: ['Yes', 'No'], endDate: m.closeTime ? new Date(m.closeTime * (m.closeTime < 1e12 ? 1000 : 1)).toISOString() : null, question: m.title || null, rules: m.rules || null, eventSlug: null };
     }
   } catch { /* leave null: the page says the market could not be reached */ }
   if (data) { if (cache.size > 500) cache.clear(); cache.set(id, { at: now, data }); }
   return data;
 }
 
-// The market a piece of research or a forecast is about, exactly as Polymarket describes it. The browser only names the market (its numeric id);
-// the question, rules and outcomes are read from Polymarket here, so nothing typed or altered in the browser can pose as market text.
+// The market a piece of research or a forecast is about, exactly as World describes it. The browser only names the market (its ticker);
+// the question, rules and outcomes are read from World here, so nothing typed or altered in the browser can pose as market text.
 export async function marketRecord(id) {
   if (!validMarketId(String(id))) throw Object.assign(new Error('That is not a valid market.'), { status: 400 });
   const m = await liveMarket(String(id));
   if (!m || !m.question) throw Object.assign(new Error('Could not load that market. Try again in a moment.'), { status: 502 });
   const outcomes = m.outcomes.length ? m.outcomes.map(String) : ['Yes', 'No'];
-  return { id: String(id), question: String(m.question).slice(0, 1000), rules: m.rules ? m.rules.slice(0, 8000) : null, outcomes, endDate: m.endDate, eventSlug: m.eventSlug, sourceUrl: m.eventSlug ? `https://polymarket.com/event/${encodeURIComponent(m.eventSlug)}` : null };
+  return { id: String(id), question: String(m.question).slice(0, 1000), rules: m.rules ? m.rules.slice(0, 8000) : null, outcomes, endDate: m.endDate, eventSlug: null, sourceUrl: `https://www.oncluemarket.xyz/#/m/${encodeURIComponent(String(id))}` };
 }
 
 // Facts about the market a forecast is about, taken from what the server stored with the research, never from the browser.

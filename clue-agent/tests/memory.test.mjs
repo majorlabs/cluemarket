@@ -78,6 +78,6 @@ test('open and unknown items are counted but not scored', () => {
 });
 
 test('market ids must be plain numbers before they are used in a URL', () => {
-  assert.ok(validMarketId('512340'));
-  for (const bad of ['', '12/../x', '1?x=2', 'abc', 123, null, '1'.repeat(30)]) assert.ok(!validMarketId(bad));
+  assert.ok(validMarketId('WXBTC60M-26DEC061000-60'));
+  for (const bad of ['', '12/../x', 'AB?x=2', 'abc', 'ab', 123, null, 'A'.repeat(90)]) assert.ok(!validMarketId(bad));
 });

@@ -8,10 +8,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 
-// A stand-in for Polymarket's market endpoint, so the test can move prices and resolve markets.
-const markets = { 777: { closed: false, outcomePrices: '["0.40","0.60"]', outcomes: '["Yes","No"]', endDate: '2027-06-01T00:00:00Z', question: 'Will it happen?' } };
+// A stand-in for World's market endpoint, so the test can move prices and resolve markets.
+const markets = { 'WXTEST-777': { ticker: 'WXTEST-777', status: 'active', yesAsk: '0.40', noAsk: '0.60', result: '', closeTime: 1811000000, title: 'Will it happen?' } };
 const fake = http.createServer((req, res) => {
-  const m = req.url.match(/^\/markets\/(\d+)$/);
+  const m = req.url.match(/^\/api\/v1\/market\/([A-Z0-9-]+)$/);
   if (m && markets[m[1]]) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(markets[m[1]])); }
   res.writeHead(404); res.end('{}');
 });
@@ -20,7 +20,7 @@ const gamma = `http://127.0.0.1:${fake.address().port}`;
 
 const dir = await mkdtemp(join(tmpdir(), 'clue-journal-'));
 const port = 31000 + Math.floor(Math.random() * 10000), base = `http://127.0.0.1:${port}`;
-const env = { ...process.env, PORT: String(port), CLUE_DATA_DIR: dir, CLUE_GAMMA_BASE: gamma, CLUE_LIVE_TTL_MS: '0' };
+const env = { ...process.env, PORT: String(port), CLUE_DATA_DIR: dir, CLUE_WORLD_META_BASE: gamma, WORLD_API_KEY: 'test', CLUE_LIVE_TTL_MS: '0' };
 for (const k of ['DATABASE_URL', 'NEAR_AI_API_KEY', 'BETTER_AUTH_URL', 'BETTER_AUTH_SECRET']) delete env[k];
 const server = spawn(process.execPath, ['server.mjs'], { env, stdio: process.env.DEBUG_SERVER ? 'inherit' : 'ignore' });
 after(async () => { server.kill(); await new Promise(r => server.once('exit', r)); fake.close(); await rm(dir, { recursive: true, force: true }); });
@@ -40,7 +40,7 @@ const seed = (user, market) => {
   const db = new Database(join(dir, 'clue.sqlite')); const id = randomUUID();
   db.prepare('INSERT INTO research_results (id,user_id,created_at,question,content,sources,market,model,retrieved_at) VALUES (?,?,?,?,?,?,?,?,?)').run(id, user, new Date().toISOString(), 'Will it happen?', 'A report.', '[]', market ? JSON.stringify(market) : null, 'test', '2026-11-05T00:00:00Z'); db.close(); return id;
 };
-const marketRef = { id: '777', question: 'Will it happen?', outcomes: ['Yes', 'No'] };
+const marketRef = { id: 'WXTEST-777', question: 'Will it happen?', outcomes: ['Yes', 'No'] };
 
 test('the memory loop: remember, watch, then score', async () => {
   await ready();
@@ -60,7 +60,7 @@ test('the memory loop: remember, watch, then score', async () => {
   assert.deepEqual(thread.watch.flags.sort(), ['gap']);           // 70% vs 40%: a 30 point gap, no move yet
 
   // The market moves: the journal says so, with the price from when the forecast was saved.
-  markets[777].outcomePrices = '["0.55","0.45"]';
+  markets['WXTEST-777'].yesAsk = '0.55'; markets['WXTEST-777'].noAsk = '0.45';
   let journal = (await request('/api/journal', { cookie: alice.cookie })).body;
   assert.equal(journal.entries.length, 1);
   let watch = journal.entries[0].watch;
@@ -72,7 +72,7 @@ test('the memory loop: remember, watch, then score', async () => {
   assert.equal(journal.summary.verdict, 'none');
 
   // The market resolves Yes: the forecast is scored against the market's price at the time.
-  markets[777].closed = true; markets[777].outcomePrices = '["1","0"]';
+  markets['WXTEST-777'].status = 'settled'; markets['WXTEST-777'].result = 'yes';
   journal = (await request('/api/journal', { cookie: alice.cookie })).body;
   watch = journal.entries[0].watch;
   assert.equal(watch.state, 'resolved');
@@ -105,7 +105,7 @@ test('a forecast without a market, and a bad outcome index, are handled safely',
   assert.equal(journal.entries.length, 1);
   assert.equal(journal.entries[0].watch, null);
 
-  const t2 = await request('/api/threads', { cookie: carol.cookie, body: { researchId: seed('carol', { ...marketRef, id: '777' }) } });
+  const t2 = await request('/api/threads', { cookie: carol.cookie, body: { researchId: seed('carol', { ...marketRef, id: 'WXTEST-777' }) } });
   await request(`/api/threads/${t2.body.id}/forecasts`, { cookie: carol.cookie, body: { probability: 30, reasoning: 'x', changeCondition: 'y', outcomeIndex: 99 } });
   const saved = (await request(`/api/threads/${t2.body.id}`, { cookie: carol.cookie })).body;
   assert.equal(saved.forecasts[0].outcome_index, 0);       // out-of-range index falls back to the first outcome

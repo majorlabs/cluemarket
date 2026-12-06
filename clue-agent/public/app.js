@@ -575,7 +575,7 @@ async function marketPageView(ticker, stale, qs = new URLSearchParams()) {
   const buy = open ? el("section", { class: "card buy-card" }, el("h2", { text: "Buy" }), sideBox,
     el("label", { class: "take-field" }, el("span", { text: "Amount in dollars" }), amount), el("div", { class: "take-field" }, el("span", { text: "How you pay" }), payPicker(st, drawBuy).box),
     summary, funds, buyBtn, status, geo,
-    el("div", { class: "take-actions" }, el("a", { class: "btn small", href: `#/take?m=${encodeURIComponent(m.ticker)}`, text: "Make a take on this" }), el("a", { class: "btn small", href: `#/ask?q=${encodeURIComponent(m.title)}`, text: "Research it" }))) : null;
+    el("div", { class: "take-actions" }, el("a", { class: "btn small", href: `#/take?m=${encodeURIComponent(m.ticker)}`, text: "Make a take on this" }), el("a", { class: "btn small", href: `#/ask?m=${encodeURIComponent(m.ticker)}&q=${encodeURIComponent(m.title)}`, text: "Research it" }))) : null;
   app.replaceChildren(crumb, head, ...(open ? [marketChart(m)] : []), el("div", { class: "mk-cols" }, el("div", null, ...kids(buy, posBox, open ? marketBookCard(m) : null)), takesBox));
   drawBuy();
   S.access().then((a) => { st.allowed = !!a.allowed; if (!a.allowed) geo.textContent = a.reason === "unknown" ? "We could not confirm your country, so trading is off for this visit." : "Trading is not available in your country. You can still read, research and make takes."; drawBuy(); }).catch(() => {});
@@ -1204,7 +1204,12 @@ function mountWorkspace(container, ctx) {
 async function askView(qs, stale) {
   const presetQ = qs.get("q") || "";
   const holder = el("aside", { class: "card" });
-  const remount = () => mountWorkspace(holder, { market: null, question: presetQ });
+  const ticker = /^[A-Z0-9][A-Z0-9-]{2,80}$/.test(qs.get("m") || "") ? qs.get("m") : "";
+  let wm = null;
+  if (ticker) { try { wm = await window.clueSolana.worldMarket(ticker); } catch { wm = null; } }
+  if (stale && stale()) return;
+  const market = wm && wm.yes ? { id: wm.ticker, question: presetQ || wm.title, rules: wm.rules || "", outcomes: ["Yes", "No"], outcomePrices: [wm.yes, wm.no], bestBid: null, bestAsk: wm.yes, lastTradePrice: wm.yes, observedAt: new Date().toISOString(), sourceUrl: `${location.origin}/#/m/${encodeURIComponent(wm.ticker)}`, eventSlug: null } : null;
+  const remount = () => mountWorkspace(holder, { market, question: presetQ });
   app.replaceChildren(el("div", { class: "ask-page" },
     el("h1", { text: "What do you want to understand?" }),
     el("p", { text: "Ask about anything. Clue looks for sources on both sides, tells you where the evidence is thin, and lets you record your own forecast to revisit later." }),
