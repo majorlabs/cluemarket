@@ -1665,19 +1665,19 @@ function openWelcome({ force = false } = {}) {
   if (!force && welcomeSeen()) return;
   let d = document.getElementById("welcome-dialog");
   if (d) d.remove();
-  d = el("dialog", { id: "welcome-dialog", "aria-labelledby": "welcome-title" });
+  d = el("dialog", { id: "welcome-dialog", "aria-labelledby": "welcome-title", tabindex: "-1" });
   const where = el("p", { class: "welcome-where", role: "status", text: "" });
   const agree = el("input", { type: "checkbox", id: "welcome-agree" });
   const go = el("button", { class: "btn primary", type: "button", text: "Accept and continue", disabled: true, onclick: () => { try { localStorage.setItem(WELCOME_KEY, "yes"); } catch { /* the notice just shows again next time */ } d.close(); d.remove(); } });
   agree.addEventListener("change", () => { go.disabled = !agree.checked; });
   d.append(
     el("h2", { id: "welcome-title", text: "Welcome to Clue" }),
-    el("p", { class: "welcome-lead", text: "Prediction markets on Solana. Please read this before you start." }),
+    el("p", { class: "welcome-lead", text: "Call what happens next, and keep an honest record. Please read this before you start." }),
     el("h3", { text: "How it works" }),
     el("ol", { class: "welcome-steps" },
-      el("li", { text: "Pick a market, such as “Will it happen by Friday?”. Yes and No each have a price in cents. A share pays $1 if you are right and $0 if you are wrong." }),
-      el("li", { text: "Sign in with email, Google, Phantom or Solflare. Fund your wallet with USDC or SOL, then buy Yes or No. You can sell before the market closes." }),
-      el("li", { text: "Add a take to say why. It is sealed on Solana with a timestamp, so nobody can change it later and your record stays honest." })),
+      el("li", { text: "Pick a side on a market, like Bitcoin up or down in the next hour. Each side has a price in cents, and a winning share pays $1." }),
+      el("li", { text: "Your call is sealed on Solana with a timestamp. Nobody can change it later, so your record stays honest." }),
+      el("li", { text: "To trade with real money, sign in and add USDC. Or try Practice mode with pretend money." })),
     el("h3", { text: "Not available everywhere" }),
     el("p", null, "Trading is not open in the United States, or in a short list of other places that World, the market provider, does not allow. If you are in one of them, you can read and research but not trade. Do not use a VPN to get around this. ", el("a", { href: "https://docs.world.xyz/countries", target: "_blank", rel: "noopener noreferrer", text: "See the full list" }), "."),
     where,
@@ -1693,8 +1693,9 @@ function openWelcome({ force = false } = {}) {
   if (force && welcomeSeen()) { d.prepend(el("button", { class: "welcome-x", type: "button", "aria-label": "Close", text: "×", onclick: () => { d.close(); d.remove(); } })); go.disabled = false; agree.checked = true; }
   document.body.append(d);
   d.showModal();
+  d.focus({ preventScroll: true });   // do not drop the first link into a focus ring
   fetch("/api/world/access").then((r) => r.json()).then((a) => {
-    where.textContent = a.allowed ? "" : a.reason === "unknown" ? "We could not confirm your country, so trading is off until we can. You can still read and research." : "It looks like you are in a place where trading is not available. You can still read and research.";
+    where.textContent = a.allowed ? "" : a.reason === "unknown" ? "We could not check your country, so real trading is off for now. You can still read, call and practise." : "Real trading is not available where you are. You can still read, call and practise.";
     where.className = "welcome-where" + (where.textContent ? " bad" : "");
   }).catch(() => {});
 }
