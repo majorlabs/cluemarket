@@ -15,6 +15,9 @@ const pct = (n) => `${n >= 0 ? '+' : '−'}${Math.abs(Math.round(n * 100))}%`;
 export function describe(d) {
   const entry = Number(d.entry), shares = Number(d.shares) || 0, paid = Number.isFinite(Number(d.paid)) ? Number(d.paid) : shares * entry;
   const ifLands = entry > 0 ? 1 / entry - 1 : 0;                       // a share pays $1 if the call is right
+  if (d.kind === 'take') {
+    return { tag: 'SEALED TAKE', big: `${Math.round(Number(d.confidence) || 0)}%`, sub: `sure of ${d.side || 'Yes'}, sealed on Solana before the result`, dark: false, stats: [['SEALED', String(d.when || '')], ['MARKET SAID', cents(entry)], ['STATUS', String(d.status || 'Open')]] };
+  }
   if (d.kind === 'won') {
     const payout = Number.isFinite(Number(d.payout)) ? Number(d.payout) : shares;
     return { tag: 'CALLED IT', big: pct(paid > 0 ? payout / paid - 1 : ifLands), sub: `${usd(payout - paid)} made on this call`, dark: false, stats: [['SHARES', shares.toFixed(2)], ['PAID', usd(paid)], ['PAID OUT', usd(payout)]] };
@@ -35,6 +38,7 @@ export function postText(d, url) {
   const side = String(d.side || 'Yes'), px = cents(entry);
   const build = (q) => {
     const Q = `"${q}"`;
+    if (d.kind === 'take') return [`My take, sealed on Solana before the result: ${Q}`, `${side} at ${px}, ${Math.round(Number(d.confidence) || 0)}% sure. It is written on-chain, so I cannot change it later.`, 'See it here:'];
     if (d.kind === 'won') {
       const payout = Number.isFinite(Number(d.payout)) ? Number(d.payout) : shares;
       return [`Called it. I said ${side} on ${Q} at ${px} and it landed.`, `${usd(paid)} in, ${usd(payout)} back. That is ${usd(payout - paid)} made.`, 'Make your own call:'];
