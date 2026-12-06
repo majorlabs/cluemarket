@@ -71,3 +71,15 @@ test('an email is never sent back to the browser, even if one was stored as the 
   const near = signup('near:zoe.near', 'zoe.near');
   assert.equal((await (await fetch(base + '/api/wallet/session', { headers: { Cookie: near } })).json()).user.name, 'zoe.near');
 });
+
+test('picks a Solana wallet: the one made for the user, else a connected Phantom or Solflare', async () => {
+  const { pickSolana } = await import('../privy-auth.mjs');
+  const S1 = '9RXfFVjd55PZnm4SEeNbswk7fmswEN39AuX634oYAVMx', S2 = 'So11111111111111111111111111111111111111112';
+  const made = { type: 'wallet', address: S1, chain_type: 'solana', wallet_client_type: 'privy', connector_type: 'embedded' };
+  const phantom = { type: 'wallet', address: S2, chain_type: 'solana', wallet_client_type: 'phantom' };
+  assert.deepEqual(pickSolana([phantom, made]), { address: S1, madeForYou: true, app: 'privy' });
+  assert.deepEqual(pickSolana([phantom]), { address: S2, madeForYou: false, app: 'phantom' });
+  assert.equal(pickSolana([{ type: 'wallet', address: A, chain_type: 'ethereum' }]), null);
+  assert.equal(pickSolana([{ type: 'wallet', address: 'short', chain_type: 'solana' }]), null);
+  assert.equal(pickSolana(undefined), null);
+});

@@ -72,6 +72,14 @@ export function pickWallet(accounts) {
   return chosen ? { address: chosen.address, madeForYou: Boolean(made) } : null;
 }
 
+/** The person's Solana wallet: the one made for them if any, else one they connected. Addresses are base58, 32 to 44 characters. */
+export function pickSolana(accounts) {
+  const wallets = (Array.isArray(accounts) ? accounts : []).filter((a) => a && a.type === 'wallet' && a.chain_type === 'solana' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(a.address)));
+  const made = wallets.find((a) => a.wallet_client_type === 'privy' || a.connector_type === 'embedded' || a.wallet_client === 'privy');
+  const chosen = made || wallets[0];
+  return chosen ? { address: chosen.address, madeForYou: Boolean(made), app: chosen.wallet_client_type || null } : null;
+}
+
 async function walletOf(appId, did) {
   const secret = process.env.PRIVY_APP_SECRET;
   if (!secret) return null;
@@ -81,14 +89,16 @@ async function walletOf(appId, did) {
       signal: AbortSignal.timeout(10000),
     });
     if (!r.ok) return null;
-    return pickWallet((await r.json()).linked_accounts);
+    const accounts = (await r.json()).linked_accounts;
+    return { wallet: pickWallet(accounts), solana: pickSolana(accounts) };
   } catch { return null; }
 }
 
 export async function privyWalletRoute(userId) {
   const appId = process.env.PRIVY_APP_ID;
   if (!appId || typeof userId !== 'string' || !userId.startsWith('privy:did:privy:')) return { wallet: null, reason: 'not-privy' };
-  return { wallet: await walletOf(appId, userId.slice('privy:'.length)) };
+  const found = await walletOf(appId, userId.slice('privy:'.length));
+  return { wallet: found ? found.wallet : null, solana: found ? found.solana : null };
 }
 
 export async function privyRoute(req, res, path, body, origin) {

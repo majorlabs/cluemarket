@@ -4,14 +4,43 @@
 import React, { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PrivyProvider, usePrivy, useLogin, useWallets } from '@privy-io/react-auth';
+import { toSolanaWalletConnectors, useWallets as useSolanaWallets, useSignTransaction, useSignMessage } from '@privy-io/react-auth/solana';
 
 const state = { api: null, waiting: null };
 
 function Bridge() {
   const { ready, authenticated, logout, getAccessToken } = usePrivy();
   const { wallets } = useWallets();
+  const { wallets: solWallets } = useSolanaWallets();
+  const { signTransaction } = useSignTransaction();
+  const { signMessage } = useSignMessage();
   const ref = useRef({});
   ref.current = { ready, authenticated, logout, getAccessToken, wallets };
+  // The person's Solana wallet: the one Privy made for an email or Google sign-in, else the one they connected (Phantom, Solflare, ...).
+  const sol = solWallets.find((x) => x.standardWallet && x.standardWallet.name === 'Privy') || solWallets[0] || null;
+  const solRef = useRef(null);
+  solRef.current = { sol, signTransaction, signMessage };
+  useEffect(() => {
+    if (!sol || !authenticated) { window.cluePrivySolana = null; return; }
+    const address = sol.address;
+    window.cluePrivySolana = {
+      isPrivy: true,
+      wallet: (sol.standardWallet && sol.standardWallet.name) || 'Wallet',
+      publicKey: { toString: () => address, toBase58: () => address },
+      async connect() { return {}; },
+      // Takes a transaction object with serialize() and returns one, so the Solana code keeps its own web3.js.
+      async signTransaction(tx) {
+        const { sol: w, signTransaction: sign } = solRef.current;
+        const out = await sign({ transaction: tx.serialize(), wallet: w, chain: 'solana:mainnet' });
+        return { serialize: () => out.signedTransaction };
+      },
+      async signAllTransactions(txs) { const r = []; for (const t of txs) r.push(await this.signTransaction(t)); return r; },
+      async signMessage(bytes) {
+        const { sol: w, signMessage: sign } = solRef.current;
+        return sign({ message: bytes, wallet: w });
+      },
+    };
+  }, [sol && sol.address, authenticated]);
   const { login } = useLogin({
     onComplete: async () => {
       const w = state.waiting;
@@ -61,9 +90,11 @@ export function mount(appId) {
       appId={appId}
       config={{
         loginMethods: ['email', 'google', 'wallet'],
-        appearance: { theme: 'dark', accentColor: '#ff6a2d', logo: '/assets/clue-mark-on-dark.svg', showWalletLoginFirst: false },
+        appearance: { theme: 'dark', accentColor: '#ff6a2d', logo: '/assets/clue-mark-on-dark.svg', showWalletLoginFirst: false, walletChainType: 'ethereum-and-solana' },
         // People who sign in with just an email get a wallet made for them. Anyone who already has one is left alone.
-        embeddedWallets: { ethereum: { createOnLogin: 'users-without-wallets' } },
+        embeddedWallets: { ethereum: { createOnLogin: 'users-without-wallets' }, solana: { createOnLogin: 'users-without-wallets' } },
+        // Phantom, Solflare and other Solana wallets through Privy's own connectors.
+        externalWallets: { solana: { connectors: toSolanaWalletConnectors() } },
       }}
     >
       <Bridge />

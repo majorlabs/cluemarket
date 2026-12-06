@@ -5,7 +5,8 @@ import { JUPITER, MEMO_PROGRAM, buyOrderBody, orderFromResponse, sealMemo, takeR
 
 // The free Solana RPC refuses browser traffic with a 403, so the default is a public one that accepts it. Swap in your own with configure({ rpc }).
 const state = { rpc: 'https://solana-rpc.publicnode.com', jupKey: '' };
-const provider = () => window.solflare || (window.solana && window.solana.isSolflare ? window.solana : null);
+// The person's wallet: the Solana wallet Privy made for them (or the Phantom/Solflare they connected through Privy), else Solflare in the browser.
+const provider = () => window.cluePrivySolana || window.solflare || (window.solana && window.solana.isSolflare ? window.solana : null);
 const conn = () => new Connection(state.rpc, 'confirmed');
 const headers = () => ({ 'Content-Type': 'application/json', ...(state.jupKey ? { 'x-api-key': state.jupKey } : {}) });
 const jup = async (path, init) => {
@@ -66,9 +67,13 @@ window.clueSolana = {
   configure(o) { Object.assign(state, o || {}); },
   available: () => !!provider(),
   async connect() {
-    const p = provider();
-    if (!p) throw new Error('Install Solflare to continue.');
-    await p.connect();
+    let p = provider();
+    if (!p && window.clueSignIn) {
+      await window.clueSignIn();
+      for (let i = 0; i < 60 && !(p = provider()); i++) await new Promise((r) => setTimeout(r, 250));
+    }
+    if (!p) throw new Error('Sign in, or connect Phantom or Solflare, to continue.');
+    if (!p.publicKey) await p.connect();
     return String(p.publicKey);
   },
   async market(id) {
@@ -89,7 +94,7 @@ window.clueSolana = {
   /** Back (side matches the take) or fade (opposite side) with a real order. The person approves it in the wallet. */
   async order({ marketId, isYes, usd }) {
     const p = provider();
-    if (!p) throw new Error('Install Solflare to continue.');
+    if (!p) throw new Error('Sign in to continue.');
     const body = buyOrderBody({ owner: String(p.publicKey), marketId, isYes, usd });
     const o = orderFromResponse(await jup('/orders', { method: 'POST', body: JSON.stringify(body) }));
     const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(o.transaction), (c) => c.charCodeAt(0)));
@@ -102,7 +107,7 @@ window.clueSolana = {
   /** Back or fade on World. USDC pays; World routes it to the outcome token in one transaction that the wallet signs. */
   async worldOrder({ market, isYes, usd, pay = 'usdc' }) {
     const p = provider();
-    if (!p) throw new Error('Install Solflare to continue.');
+    if (!p) throw new Error('Sign in to continue.');
     const mint = isYes ? market.yesMint : market.noMint;
     if (!mint) throw new Error('This market cannot be traded right now.');
     if (!(Number(usd) >= 1)) throw new Error('Enter an amount of at least $1.');
@@ -141,7 +146,7 @@ window.clueSolana = {
   /** Several orders, one wallet approval. Each is still its own transaction, signed in the person's wallet. */
   async worldOrders(items, pay = 'usdc') {
     const p = provider();
-    if (!p) throw new Error('Install Solflare to continue.');
+    if (!p) throw new Error('Sign in to continue.');
     const built = await Promise.all(items.map(async ({ market, isYes, usd }) => {
       const mint = isYes ? market.yesMint : market.noMint;
       const q = new URLSearchParams({ inputMint: pay === 'sol' ? SOL : USDC, outputMint: mint, amount: await inputAmount(pay, usd), userPublicKey: String(p.publicKey) });
@@ -162,7 +167,7 @@ window.clueSolana = {
   /** A reply, signed in the person's wallet so the name on it is a wallet that proved it. */
   async comment(takeId, text) {
     const p = provider();
-    if (!p) throw new Error('Install Solflare to continue.');
+    if (!p) throw new Error('Sign in to continue.');
     if (!p.publicKey) await p.connect();
     const clean = cleanComment(text);
     if (clean.length < 2) throw new Error('Write a reply first.');

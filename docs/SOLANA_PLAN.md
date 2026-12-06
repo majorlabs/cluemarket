@@ -165,3 +165,11 @@ Built during the hackathon: sealed takes on Solana, trading on World's Solana ma
 - Judges look for: a real user and problem, a working end-to-end demo, a reason it belongs on Solana, quality of execution.
 - The page lists no country restrictions on who may enter, and bans nothing in particular. Payout terms are not on the page. **To check before submitting:** whether the Solana Foundation sets its own eligibility or payout rules by country.
 - Not a rule, but a risk: World's trading is blocked in the US and the countries above. A US entrant can still enter, and the product still works for sealed takes there.
+
+
+## Solana wallets through Privy (Dec 6)
+
+- Email and Google sign-in now ask Privy for a Solana wallet as well as the Ethereum one (`embeddedWallets.solana.createOnLogin`). Phantom, Solflare and other Solana wallets connect through Privy's own connectors (`toSolanaWalletConnectors`).
+- The take, reply and order code signs with that wallet (`window.cluePrivySolana`), and falls back to Solflare in the browser.
+- The account menu shows the Solana address. `/api/privy/wallet` returns both `wallet` (Ethereum) and `solana`.
+- Privy dashboard: embedded Solana wallets must be enabled for the app (Wallets, Embedded wallets, Solana). The public app config showed creation off for both chains on Dec 6.
