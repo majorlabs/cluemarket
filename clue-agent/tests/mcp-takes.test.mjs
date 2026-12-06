@@ -15,12 +15,15 @@ const rec = takeRecord({ text: 'The Ducks are priced too low for a playoff team'
 const memo = await sealMemo(rec);
 const rpc = http.createServer((req, res) => { req.resume(); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ result: { blockTime: Math.floor(Date.now() / 1000), meta: { err: null }, transaction: { message: { accountKeys: [{ pubkey: OWNER, signer: true }], instructions: [{ program: 'spl-memo', parsed: memo }] } } } })); });
 await new Promise((r) => rpc.listen(0, '127.0.0.1', r));
+// A stand-in for World's market endpoint: the Ducks market, open, Yes at 2 cents.
+const world = http.createServer((req, res) => { req.resume(); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ ticker: 'WXNHLCHAMP-26-ADUC', status: 'active', title: 'ANA Ducks', yesAsk: '0.02', noAsk: '0.99', result: '', closeTime: Math.floor(Date.now() / 1000) + 86400 * 90 })); });
+await new Promise((r) => world.listen(0, '127.0.0.1', r));
 const dir = await mkdtemp(join(tmpdir(), 'clue-mcpt-'));
 const port = 31000 + Math.floor(Math.random() * 10000), base = `http://127.0.0.1:${port}`;
-const env = { ...process.env, PORT: String(port), CLUE_DATA_DIR: dir, CLUE_SOLANA_RPC: `http://127.0.0.1:${rpc.address().port}` };
-for (const k of ['DATABASE_URL', 'BETTER_AUTH_URL', 'BETTER_AUTH_SECRET', 'WORLD_API_KEY']) delete env[k];
+const env = { ...process.env, PORT: String(port), CLUE_DATA_DIR: dir, CLUE_SOLANA_RPC: `http://127.0.0.1:${rpc.address().port}`, WORLD_API_KEY: 'test', CLUE_WORLD_META_BASE: `http://127.0.0.1:${world.address().port}` };
+for (const k of ['DATABASE_URL', 'BETTER_AUTH_URL', 'BETTER_AUTH_SECRET']) delete env[k];
 const server = spawn(process.execPath, ['server.mjs'], { env, stdio: process.env.DEBUG_SERVER ? 'inherit' : 'ignore' });
-after(async () => { server.kill(); await new Promise((r) => server.once('exit', r)); rpc.close(); await rm(dir, { recursive: true, force: true }); });
+after(async () => { server.kill(); await new Promise((r) => server.once('exit', r)); rpc.close(); world.close(); await rm(dir, { recursive: true, force: true }); });
 async function ready() { for (let i = 0; i < 400; i++) { try { if ((await fetch(base)).ok) return; } catch {} await new Promise((r) => setTimeout(r, 100)); } throw new Error('server failed to start'); }
 const cookie = () => {
   const db = new Database(join(dir, 'clue.sqlite')); const token = randomBytes(32).toString('hex'); const now = new Date().toISOString();

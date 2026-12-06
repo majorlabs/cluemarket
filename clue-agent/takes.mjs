@@ -50,6 +50,22 @@ export async function verifySeal(rec, signature, { rpc = process.env.CLUE_SOLANA
   throw new Error('Solana has not shown that transaction yet. Try again in a moment.');
 }
 
+/**
+ * A take only counts if it was made before the result, and what it says about itself matches the world:
+ * its date is the day it was sealed on Solana, the market was still open then, and the price it quotes is the market's price.
+ * Without this, someone could seal a take after the result is known, or quote a made-up price to inflate their return.
+ */
+export function checkFresh(rec, blockTime, mk, { dateSlack = 900, priceSlack = 15 } = {}) {
+  if (!blockTime) throw new Error('Solana has not given a time for that seal yet. Try again in a moment.');
+  const made = Date.parse(rec.createdAt) / 1000;
+  if (!Number.isFinite(made) || Math.abs(made - blockTime) > dateSlack) throw new Error('The date on this take does not match when it was sealed on Solana.');
+  if (!mk) throw Object.assign(new Error('Could not check the market right now. Try again in a moment.'), { status: 503 });
+  if (mk.result === 'yes' || mk.result === 'no' || (mk.status && mk.status !== 'active')) throw new Error('This market is no longer open, so a take cannot be added.');
+  if (mk.closeTime && blockTime >= mk.closeTime) throw new Error('This market has closed, so a take cannot be added.');
+  const price = rec.side === 'yes' ? mk.yes : mk.no;
+  if (!(price > 0) || Math.abs(price * 100 - rec.priceCents) > priceSlack) throw new Error('The price on this take is not the market price.');
+}
+
 /** How a take stands: open, or right/wrong once World has the market's result. */
 export function standing(rec, result) {
   if (result !== 'yes' && result !== 'no') return { status: 'open' };
@@ -98,6 +114,7 @@ export async function takesRoute(req, res, url, { json, getBody, store, market }
       const hash = await takeHash(rec), id = takeId(hash);
       if (await store.get('SELECT id FROM takes WHERE id=?', id)) return json(res, 200, { id, existing: true }), true;
       const { blockTime } = await verifySeal(rec, b.signature);
+      checkFresh(rec, blockTime, await resultOf(rec.marketId));
       await store.run('INSERT INTO takes (id, record, owner, market_id, signature, sealed_at, created_at) VALUES (?,?,?,?,?,?,?)', id, JSON.stringify(rec), rec.owner, rec.marketId, b.signature, blockTime ? new Date(blockTime * 1000).toISOString() : null, new Date().toISOString());
       return json(res, 201, { id }), true;
     }
@@ -118,6 +135,7 @@ export async function takesRoute(req, res, url, { json, getBody, store, market }
       const b = await getBody(req), text = cleanComment(b.text);
       if (text.length < 2) return json(res, 400, { error: 'Write a comment.' }), true;
       if (!verifyWalletSignature(String(b.owner || ''), commentMessage(cm[1], text), String(b.signature || ''))) return json(res, 400, { error: 'The wallet signature did not check out.' }), true;
+      if (await store.get('SELECT id FROM take_comments WHERE take_id=? AND owner=? AND text=?', cm[1], b.owner, text)) return json(res, 409, { error: 'You already said that on this take.' }), true;
       const id = createHash('sha256').update(cm[1] + b.owner + text + Date.now()).digest('hex').slice(0, 16);
       await store.run('INSERT INTO take_comments (id, take_id, owner, text, signature, created_at) VALUES (?,?,?,?,?,?)', id, cm[1], b.owner, text, b.signature, new Date().toISOString());
       return json(res, 201, { id }), true;
