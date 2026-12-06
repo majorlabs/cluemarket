@@ -1150,7 +1150,8 @@ a.who:hover{border-color:var(--brand)}
 .welcome-lead{color:var(--ink)}
 .welcome-steps{margin:4px 0;padding-left:20px;color:var(--muted)}
 .welcome-steps li{margin:5px 0}
-.welcome-where.bad{color:var(--bad,#c0392b);font-weight:600}
+.welcome-where.bad{background:var(--surface-2,#0000000a);border-radius:10px;padding:10px 12px;color:var(--ink)}
+#welcome-dialog:focus{outline:none}
 .welcome-agree{display:flex;gap:10px;align-items:flex-start;margin:16px 0 4px;cursor:pointer}
 .welcome-agree input{width:22px;height:22px;flex:none;margin-top:1px}
 #welcome-dialog .actions .btn{width:100%;min-height:46px}
