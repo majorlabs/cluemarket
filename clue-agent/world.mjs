@@ -45,6 +45,20 @@ export function normalizePosition(p) {
   };
 }
 
+/** Best bid and ask, with sizes, for both sides of a market. */
+export function normalizeBook(d) {
+  const side = (q) => (q ? { bid: num(q.bid), ask: num(q.ask), bidQty: num(q.bidQty), askQty: num(q.askQty) } : null);
+  return { status: String(d.status || ''), yes: side(d.yes), no: side(d.no), at: num((d.yes || d.no || {}).ts) };
+}
+
+/** A price line: one chance (0 to 1) per time step, oldest first. */
+export function normalizeHistory(d) {
+  const pts = (d.points || []).map((x) => ({ t: num(x.ts), p: num(x.percentage) })).filter((x) => x.t !== null && x.p !== null && x.p >= 0 && x.p <= 1);
+  return pts.sort((a, b) => a.t - b.t);
+}
+// World allows steps of 1, 5, 15, 60, 300, 900 or 3600 seconds.
+const RANGES = { '1d': [86400, 300], '1w': [7 * 86400, 3600], '1m': [30 * 86400, 3600], '3m': [90 * 86400, 3600] };
+
 export function normalizeEvent(e) {
   return { ticker: e.ticker, title: e.title, subtitle: e.subtitle || '', image: e.imageUrl || null, category: e.category || '', volume: num(e.volume) || 0, markets: (e.markets || []).map((m) => normalizeMarket(m, e)).filter((m) => m.status === 'active' && m.yes && m.no && m.yesMint) };
 }
@@ -123,6 +137,16 @@ export async function worldRoute(req, res, url, { json, getBody }, env = process
       const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 100);
       if (q) events = events.filter((e) => `${e.title} ${e.subtitle} ${e.markets.map((m) => m.title).join(' ')}`.toLowerCase().includes(q));
       json(res, 200, { events }); return true;
+    }
+    const cm = url.pathname.match(/^\/api\/world\/market\/([A-Za-z0-9-]+)\/(chart|book)$/);
+    if (req.method === 'GET' && cm) {
+      const t = cm[1].toUpperCase();
+      if (!TICKER.test(t)) { json(res, 400, { error: 'Unknown market.' }); return true; }
+      if (cm[2] === 'book') { json(res, 200, { book: normalizeBook(await meta(`/api/v1/market/${encodeURIComponent(t)}/orderbook`, env, 4000)) }); return true; }
+      const range = RANGES[url.searchParams.get('range')] ? url.searchParams.get('range') : '1w';
+      const [span, step] = RANGES[range], end = Math.floor(Date.now() / 1000 / step) * step;
+      const q = new URLSearchParams({ startTs: String(end - span), endTs: String(end), resolution: String(step) });
+      json(res, 200, { range, points: normalizeHistory(await meta(`/api/v1/market/${encodeURIComponent(t)}/percentage-history?${q}`, env, 60000)) }); return true;
     }
     const m = url.pathname.match(/^\/api\/world\/market\/([A-Za-z0-9-]+)$/);
     if (req.method === 'GET' && m) {

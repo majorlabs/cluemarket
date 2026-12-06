@@ -49,3 +49,17 @@ test('a World position is read in dollars and shares, not base units', async () 
   const q = normalizePosition({ marketTicker: 'X', outcome: 'no', size: '1000000', avgEntryPrice: '0.2' });
   assert.equal(q.side, 'no'); assert.equal(q.value, null); assert.equal(q.pnl, null);
 });
+
+test('normalizeBook keeps best bid and ask with sizes for both sides', async () => {
+  const { normalizeBook } = await import('../world.mjs');
+  const b = normalizeBook({ status: 'active', yes: { ts: 5, bid: 0.01, ask: 0.03, bidQty: 10, askQty: 20 }, no: null });
+  assert.deepEqual(b.yes, { bid: 0.01, ask: 0.03, bidQty: 10, askQty: 20 });
+  assert.equal(b.no, null);
+  assert.equal(b.status, 'active');
+});
+
+test('normalizeHistory sorts points, drops bad ones', async () => {
+  const { normalizeHistory } = await import('../world.mjs');
+  const h = normalizeHistory({ points: [{ ts: 20, percentage: 0.5 }, { ts: 10, percentage: 0.4 }, { ts: 30, percentage: 7 }, { ts: 'x', percentage: 0.1 }] });
+  assert.deepEqual(h, [{ t: 10, p: 0.4 }, { t: 20, p: 0.5 }]);
+});

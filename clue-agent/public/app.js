@@ -567,6 +567,45 @@ async function marketsView(qs, stale) {
   }
 }
 
+// Chance over time, from World's price history, with a range picker.
+function marketChart(m) {
+  const S = window.clueSolana, box = el("div", { class: "chart", "aria-live": "polite" }), bar = el("div", { class: "seg chart-range", role: "group", "aria-label": "Time range" });
+  let range = "1w";
+  async function load() {
+    bar.replaceChildren(...[["1d", "1D"], ["1w", "1W"], ["1m", "1M"], ["3m", "3M"]].map(([k, t]) => el("button", { type: "button", "aria-pressed": String(range === k), text: t, onclick: () => { range = k; load(); } })));
+    box.replaceChildren(el("p", { class: "loading", role: "status", text: "Loading…" }));
+    try {
+      const pts = (await S.worldChart(m.ticker, range)).map((x) => ({ t: x.t, p: x.p }));
+      if (!box.isConnected) return;
+      if (pts.length < 2) { box.replaceChildren(el("div", { class: "chart-empty", text: "Not enough trading yet to draw a chart for this range." })); return; }
+      lineChart(box, pts);
+    } catch (e) { box.replaceChildren(el("div", { class: "chart-empty", text: "The chart is not available right now." })); }
+  }
+  load();
+  return el("section", { class: "card mk-chart" }, el("div", { class: "mk-chart-top" }, el("h2", { text: "Chance of Yes over time" }), bar), box);
+}
+
+// Live prices: the best price to buy and to sell each side, with how many shares are on offer.
+function marketBookCard(m) {
+  const S = window.clueSolana, box = el("div", { "aria-live": "polite" }, el("p", { class: "loading", role: "status", text: "Loading…" }));
+  const refresh = async () => {
+    try {
+      const b = await S.worldBook(m.ticker);
+      if (!box.isConnected) return;
+      if (!b.yes && !b.no) { box.replaceChildren(el("p", { class: "muted", text: "Nobody is quoting this market right now." })); return; }
+      const qty = (n) => (n === null || n === undefined ? "—" : Math.round(n).toLocaleString());
+      const row = (label, q, cls) => q ? el("tr", { class: cls }, el("th", { scope: "row", text: label }), el("td", { class: "num", text: q.ask === null ? "—" : cents(q.ask) }), el("td", { class: "num muted", text: qty(q.askQty) }), el("td", { class: "num", text: q.bid === null ? "—" : cents(q.bid) }), el("td", { class: "num muted", text: qty(q.bidQty) })) : null;
+      const gap = b.yes && b.yes.ask !== null && b.yes.bid !== null ? (b.yes.ask - b.yes.bid) * 100 : null;
+      box.replaceChildren(
+        el("table", { class: "book-table" }, el("thead", null, el("tr", null, el("th", { text: "" }), el("th", { text: "Buy at" }), el("th", { text: "Shares" }), el("th", { text: "Sell at" }), el("th", { text: "Shares" }))), el("tbody", null, row("Yes", b.yes, "yes"), row("No", b.no, "no"))),
+        el("p", { class: "muted small", text: `${gap === null ? "" : `The gap between buying and selling Yes is ${gap.toFixed(1)}¢. `}Buy at is what you pay now. Sell at is what you get if you sell now. Shares is how many are on offer at that price.` }));
+    } catch { if (box.isConnected) box.replaceChildren(el("p", { class: "muted", text: "Live prices are not available right now." })); }
+  };
+  refresh();
+  const timer = setInterval(() => { if (!box.isConnected) clearInterval(timer); else refresh(); }, 15000);
+  return el("section", { class: "card mk-book" }, el("h2", { text: "Live prices" }), box);
+}
+
 async function marketPageView(ticker, stale, qs = new URLSearchParams()) {
   app.replaceChildren(el("p", { class: "loading", role: "status", text: "Loading…" }));
   const S = window.clueSolana, crumb = el("a", { class: "crumb", href: "#/", text: "← Markets" });
@@ -622,7 +661,7 @@ async function marketPageView(ticker, stale, qs = new URLSearchParams()) {
     el("label", { class: "take-field" }, el("span", { text: "Amount in dollars" }), amount), el("div", { class: "take-field" }, el("span", { text: "How you pay" }), payPicker(st, drawBuy).box),
     summary, funds, buyBtn, status, geo,
     el("div", { class: "take-actions" }, el("a", { class: "btn small", href: `#/take?m=${encodeURIComponent(m.ticker)}`, text: "Make a take on this" }), el("a", { class: "btn small", href: `#/ask?q=${encodeURIComponent(m.title)}`, text: "Research it" }))) : null;
-  app.replaceChildren(crumb, head, el("div", { class: "mk-cols" }, el("div", null, ...kids(buy, posBox)), takesBox));
+  app.replaceChildren(crumb, head, ...(open ? [marketChart(m)] : []), el("div", { class: "mk-cols" }, el("div", null, ...kids(buy, posBox, open ? marketBookCard(m) : null)), takesBox));
   drawBuy();
   S.access().then((a) => { st.allowed = !!a.allowed; if (!a.allowed) geo.textContent = a.reason === "unknown" ? "We could not confirm your country, so trading is off for this visit." : "Trading is not available in your country. You can still read, research and make takes."; drawBuy(); }).catch(() => {});
   api(`/api/takes?market=${encodeURIComponent(m.ticker)}`).then((d) => { if (!stale()) takesBox.replaceChildren(el("h2", { text: "Takes on this market" }), ...(d.takes.length ? d.takes.slice(0, 8).map(takeCard) : [el("p", { class: "muted", text: "No takes yet. Be the first to seal one." })])); }).catch(() => { takesBox.remove(); });
@@ -642,6 +681,15 @@ function positionBlock(p, { onSold } = {}) {
   const msg = el("p", { class: "take-status", role: "status" }), share = el("div", { class: "share-panel" });
   const amount = el("input", { type: "number", min: "0.01", step: "0.01", max: String(p.shares), value: String(Math.floor(p.shares * 100) / 100), "aria-label": "Shares to sell" });
   const sell = el("button", { class: "btn", type: "button", text: "Sell" });
+  const all = el("button", { class: "btn small", type: "button", text: "All", "aria-label": "Sell all my shares", onclick: () => { amount.value = String(Math.floor(p.shares * 100) / 100); showEst(); } });
+  const est = el("p", { class: "muted small", role: "status" });
+  let bid = null;
+  function showEst() {
+    const n = Number(amount.value);
+    est.textContent = bid === null ? "" : bid > 0 ? `Selling now gets about $${(n * bid).toFixed(2)} in USDC at ${cents(bid)} a share. You can sell any time the market is open, including before the event starts.` : "Nobody is buying this side right now, so it can\u2019t be sold yet. Try again soon.";
+  }
+  amount.addEventListener("input", showEst);
+  if (p.ticker) S.worldBook(p.ticker).then((b) => { const q = b && b[p.side]; bid = q && q.bid !== null ? q.bid : 0; showEst(); }).catch(() => {});
   sell.addEventListener("click", async () => {
     if (st.busy) return; st.busy = true; sell.disabled = true; msg.classList.remove("bad"); msg.textContent = "";
     try {
@@ -661,9 +709,9 @@ function positionBlock(p, { onSold } = {}) {
       el("span", null, el("small", { class: "muted", text: "Now" }), el("b", { text: p.mark ? cents(p.mark) : "—" })),
       el("span", null, el("small", { class: "muted", text: "Worth" }), el("b", { text: p.value === null ? "—" : usd2(p.value) })),
       el("span", { class: gain === null ? "" : gain >= 0 ? "pos-up" : "pos-down" }, el("small", { class: "muted", text: "Profit" }), el("b", { text: gain === null ? "—" : signedUsd(gain) }))),
-    el("div", { class: "pos-actions" }, el("label", { class: "pos-sell" }, el("span", { class: "muted small", text: "Shares to sell" }), amount), sell,
+    el("div", { class: "pos-actions" }, el("label", { class: "pos-sell" }, el("span", { class: "muted small", text: "Shares to sell" }), amount), all, sell,
       el("button", { class: "btn small", type: "button", text: "Share", onclick: () => openShare(data, share) })),
-    msg, share);
+    est, msg, share);
 }
 
 async function worldPortfolioView(stale) {
