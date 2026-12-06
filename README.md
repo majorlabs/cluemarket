@@ -20,6 +20,7 @@ Prediction markets put a price on questions like "Will Apple be the largest comp
 | **Buy and sell** | Buy Yes or No paying with USDC or SOL. Sell all or part of a position back to USDC at any time before the market ends, with an estimate of what you will get. Every order is signed in your own wallet. |
 | **Wallets** | Sign in with email or Google and Clue makes a Solana wallet for you through Privy. Or connect Phantom or Solflare. |
 | **Portfolio** | Your positions with value, profit or loss, wallet address and balances, and a History of buys, sells and payouts. Winnings arrive automatically as CASH (World's dollar token). **Send** moves USDC, SOL or CASH out to any Solana address (review, then confirm), and a Clue-made wallet can export its private key. |
+| **Practice mode** | Pretend $1,000 at real market prices, with no wallet and no sign-in, from any country. Buy, sell and see markets settle. Saved in the browser only. |
 | **Takes** | A short opinion on one market with how sure you are, sealed on Solana from your own wallet before the result. Each take has its own page, replies and a seal anyone can check. |
 | **Leaderboard** | Wallets ranked by how often their sealed takes came true. Follow the ones you trust, or back all of their open takes with one approval. |
 | **Research and Journal** | Ask any question and get a short answer with linked sources. Save your own call and see how it compares with the market until it resolves. |

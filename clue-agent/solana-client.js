@@ -1,6 +1,7 @@
 // Clue Takes in the browser: connect Solflare, seal a take on Solana, back or fade it on World's markets.
 // Every transaction is signed in the person's own wallet. Nothing is sent from a server.
 import { Connection, PublicKey, TransactionMessage, VersionedTransaction, TransactionInstruction, SystemProgram } from '@solana/web3.js';
+import * as practice from './practice.mjs';
 import { checkSend, transferCheckedData, maxSend, SOL_RESERVE } from './send.mjs';
 import { JUPITER, MEMO_PROGRAM, buyOrderBody, orderFromResponse, sealMemo, takeRecord, marketPrices, jupiterMarketId, edge, payoutIfRight, MIN_ORDER_USD } from './solana-take.mjs';
 
@@ -166,6 +167,7 @@ window.clueSolana = {
   },
   maxSend,
   checkSend,
+  practice,
   /** Says plainly whether the wallet can pay, in USDC or SOL. Throws a message the person can act on. */
   async checkFunds(pay, usd, count = 1) {
     const p = provider(), need = Number(usd) * count;
