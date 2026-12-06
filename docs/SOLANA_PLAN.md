@@ -122,7 +122,7 @@ The leaderboard idea needed one verified human per ranked account. World ID woul
 | Email sign-in on the live site | **Verified Dec 6.** Privy emailed a code, the code signed in, the profile icon and a made-for-you wallet (an Ethereum address, so it cannot sign Solana takes) appeared |
 | Research on the live site | **Verified Dec 6.** One question returned a sourced answer with 13 links, for and against |
 | Pay with SOL | **Built.** World accepts SOL as the paying token. The page prices the dollar amount in SOL (Jupiter price, 1% buffer). A SOL-paid quote was built from World's live API. Not signed or sent |
-| Pay by card | **Not built.** Needs an on-ramp account (MoonPay, Transak, Ramp or Stripe) and its key; the widget can then open with the wallet address filled in |
+| Pay by card | **Coming soon** (shown as such in Portfolio and the docs; Solflare's own buy is the card route today). Not built. Needs an on-ramp account (MoonPay, Transak, Ramp or Stripe) and its key; the widget can then open with the wallet address filled in |
 | Main site pointed at the Vercel server | **Done** (PR 98 merged, Neon connected, env vars set) |
 
 ## Open items
@@ -192,3 +192,7 @@ Clue is a prediction market first. Takes, the leaderboard and Follow are a layer
 - MCP and the Claude Code plugin are Solana-first: `search_markets` and `get_market` read World by default; new tools `list_takes`, `get_take`, `leaderboard`, `take_card`, `draft_take` and `prepare_back`. `get_portfolio` returns Solana positions. The assistant never buys or seals: it returns a link and the person approves in their own wallet.
 - Take cards: a take page has Make a card (image, X post, share sheet), Share on X and Copy link. The same card is available to assistants through `take_card`.
 - A link can prefill a market page (`?side=no&usd=10`) and the take composer (`?t=...&side=...&conf=...`).
+
+## Old pages retired (Dec 6)
+
+The pages of the earlier Polymarket version (`#/board`, `#/event/...`, `#/portfolio/polymarket`, `#/approve/...`, `#/budget/...`) no longer render. Their links redirect to the markets board, the Portfolio or Agents. Paying by card inside Clue is shown as coming soon, with Solflare's buy as the card route today.
