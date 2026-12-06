@@ -129,11 +129,23 @@ export async function worldRoute(req, res, url, { json, getBody }, env = process
       json(res, 200, { positions: (d.positions || []).map(normalizePosition) }); return true;
     }
     if (req.method === 'GET' && url.pathname === '/api/world/events') {
-      const p = new URLSearchParams({ limit: '40', withNestedMarkets: 'true', status: 'active' });
       const cat = url.searchParams.get('category') || '';
-      if (/^[a-z-]{1,30}$/.test(cat)) p.set('category', cat);
-      const d = await meta(`/api/v1/events?${p}`, env);
-      let events = (d.events || []).map(normalizeEvent).filter((e) => e.markets.length);
+      const q0 = (url.searchParams.get('q') || '').trim();
+      const fetchCat = async (c, limit) => {
+        const p = new URLSearchParams({ limit: String(limit), withNestedMarkets: 'true', status: 'active' });
+        if (c) p.set('category', c);
+        return ((await meta(`/api/v1/events?${p}`, env)).events || []).map(normalizeEvent).filter((e) => e.markets.length);
+      };
+      let events;
+      if (/^[a-z-]{1,30}$/.test(cat)) events = await fetchCat(cat, 40);
+      else {
+        // Without a category, take a share of every category so the first page is not all one kind, and so a search reaches all of them.
+        const cats = Object.keys((await meta('/api/v1/categories?status=active', env, 300000)).categories || {});
+        const lists = (await Promise.all(cats.filter((c) => /^[a-z-]{1,30}$/.test(c)).map((c) => fetchCat(c, q0 ? 40 : 12).catch(() => [])))).filter((l) => l.length);
+        events = [];
+        for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) events.push(l[i]);
+        if (!events.length) events = await fetchCat('', 40);
+      }
       const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 100);
       if (q) events = events.filter((e) => `${e.title} ${e.subtitle} ${e.markets.map((m) => m.title).join(' ')}`.toLowerCase().includes(q));
       json(res, 200, { events }); return true;

@@ -1029,7 +1029,7 @@ let geoPromise = null, ordersConfigCache = null, lastSpend = "50";   // lastSpen
 
 /* SVG line chart with hover read-out */
 function lineChart(box, pts) {
-  const W = 760, H = 240, padL = 8, padR = 44, padT = 10, padB = 22;
+  const W = Math.round(Math.min(1100, Math.max(340, box.clientWidth || 760))), H = box.clientWidth > 600 ? 200 : 240, padL = 8, padR = 44, padT = 10, padB = 22;
   const ps = pts.map((x) => x.p);
   const lo = Math.max(0, Math.floor((Math.min(...ps) - 0.03) * 20) / 20), hi = Math.min(1, Math.ceil((Math.max(...ps) + 0.03) * 20) / 20);
   const t0 = pts[0].t, t1 = pts.at(-1).t;
