@@ -1139,3 +1139,5 @@ a.who:hover{border-color:var(--brand)}
 .mk-card,.mk-head>div,.mk-row>*{min-width:0}
 .mk-card h2,.mk-card p,.mk-row>span:first-child{overflow-wrap:anywhere}
 .mk-prices{flex:none}
+.mk-card{grid-template-columns:minmax(0,1fr)}
+.mk-head,.mk-rows,.mk-row{min-width:0;max-width:100%}
