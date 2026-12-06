@@ -2,7 +2,7 @@
 
 # Clue Markets
 
-**A prediction market on Solana.** Buy Yes or No on what happens next in crypto, politics, the economy, finance, sports, culture and weather. Research any market with sources, sell before it ends, share your call as a card, and follow forecasters who can prove they were right.
+**Call it. Prove it.** Pick a side on markets that end in minutes or hours, such as "Will Bitcoin be up in the next 5 minutes?". Your call is sealed on Solana before the result, scored the moment the market ends, and added to a record nobody can edit. Built on World's prediction markets, with real trading, practice mode and AI-agent tools around it.
 
 [Live site](https://www.oncluemarket.xyz) · [Try it](#try-it-in-five-minutes) · [From your AI agent](#use-clue-from-your-ai-agent) · [Docs](https://www.oncluemarket.xyz/#/docs) · [Run it yourself](#quick-start) · [Audit](docs/AUDIT.md) · [Plan](docs/SOLANA_PLAN.md)
 
@@ -12,10 +12,19 @@
 
 ## What Clue is
 
-Prediction markets put a price on questions like "Will Apple be the largest company at the end of the year?". Clue is the place to trade them and to think before you do. Pick a market, read exactly how it resolves, ask Clue to find sources for and against, buy Yes or No from your own Solana wallet, and come back to sell or share. One product, with markets and trading first, and takes, a leaderboard, a research Journal and an AI-agent connection around it.
+Anyone can say "I called it" after the fact. Clue is where you say it first and can prove it.
+
+**The loop:** open Clue, see markets ending soon (5, 15 and 60-minute crypto, today's weather and sports), tap Up or Down, and the call is sealed on Solana with a timestamp. When the market ends it is scored: right or wrong, your streak, and your place on today's leaderboard. Come back for the next one.
+
+**Who it is for:** people who have opinions about markets and want a track record that is not self-reported, and traders who want to see who actually calls it right before following them.
+
+**Why Solana:** the seal is a Solana memo transaction. It costs a fraction of a cent, lands in seconds, and the server accepts a call only after reading that transaction from the chain. Real trades settle on Solana too (USDC in, CASH out).
+
+**Real money is optional.** A call needs no money, only a sealed take. Trading with USDC goes through World and follows World's country list. Practice mode (pretend $1,000, no wallet, any country) is open to everyone.
 
 | | |
 | --- | --- |
+| **Calls** | The home page. Markets ending soon with live countdowns, one tap to call a side, your streak and hit rate, and a daily leaderboard. |
 | **Markets** | Live World prediction markets by category, with search, prices as chances, a price chart (1 day to 3 months) and the live buy and sell prices with how many shares are on offer. |
 | **Buy and sell** | Buy Yes or No paying with USDC or SOL. Sell all or part of a position back to USDC at any time before the market ends, with an estimate of what you will get. Every order is signed in your own wallet. |
 | **Wallets** | Sign in with email or Google and Clue makes a Solana wallet for you through Privy. Or connect Phantom or Solflare. |
@@ -31,6 +40,7 @@ Prediction markets put a price on questions like "Will Apple be the largest comp
 
 Entered in the Solana Perps and Prediction Markets hackathon. The Solana product below was built during the hackathon period, Dec 1 to Dec 8, 2026.
 
+- **Calls: call it, prove it.** A front page of fast-ending markets with one-tap sealed calls, streaks and a daily leaderboard. See `callsView` in `clue-agent/public/app.js`, `endingSoon` in `clue-agent/world.mjs` and `rank` in `clue-agent/takes.mjs`.
 - **Trading on Solana through World.** Buy and sell prediction-market positions with USDC or SOL. World builds the order, the person's own wallet signs it, and the server only relays the signed transaction. The server holds no keys and never signs. World's country rules are enforced on the server and fail closed. See `clue-agent/world.mjs` and `clue-agent/solana-client.js`.
 - **Solana wallets for everyone.** Email and Google sign-in creates an embedded Solana wallet through Privy, and Phantom and Solflare connect through the same sign-in. See `clue-agent/privy-client.jsx` and `clue-agent/privy-auth.mjs`.
 - **Market pages with a chart, live prices and Sell.** Price history by range, the best buy and sell prices with sizes, your position, and a Sell that shows what you would get. See `clue-agent/public/app.js`.
@@ -49,7 +59,8 @@ Clue started before the hackathon as a research and journaling tool for predicti
 
 Open **https://www.oncluemarket.xyz**. Nothing needs signing in until step 4.
 
-1. **See the markets.** Cards by category with Yes and No prices and event images. Try the category chips and the search box.
+1. **Make a call.** The home page lists markets that end soon. Tap Up or Down on one (signing in is asked for at that point; a new wallet needs about 0.01 SOL for the seal). Or try **Practice mode** with pretend money, no wallet.
+1. **See all markets.** Open **Markets** for cards by category with Yes and No prices. Try the category chips and the search box.
 2. **Open one.** You should see the chance, a price chart, how it resolves, a Buy box for Yes or No, live buy and sell prices, and the takes on that market.
 3. **Research it.** Tap **Research it**. You should see a short answer with the evidence for and against, each with a link to its source.
 4. **Sign in.** Tap **Sign in** and choose email, Google, Phantom or Solflare. With email or Google you get a Solana wallet of your own, and its address is under your profile icon.
