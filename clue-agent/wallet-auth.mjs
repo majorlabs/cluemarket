@@ -6,13 +6,15 @@ const hash=x=>createHash('sha256').update(x).digest('hex');
 const cookie=(req,name)=>String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1);
 const str=x=>{const b=Buffer.from(x);const n=Buffer.alloc(4);n.writeUInt32LE(b.length);return Buffer.concat([n,b])};
 export function messageDigest(message,nonce,recipient){const tag=Buffer.alloc(4);tag.writeUInt32LE(2147484061);return createHash('sha256').update(Buffer.concat([tag,str(message),Buffer.from(nonce,'base64'),str(recipient),Buffer.from([0])])).digest()}
-export async function initWalletAuth(){
+let walletTables=null;
+export function initWalletAuth(){ return (walletTables ||= createWalletTables().catch((e)=>{walletTables=null;throw e})); }
+async function createWalletTables(){
  await store.run('CREATE TABLE IF NOT EXISTS wallet_challenges (id TEXT PRIMARY KEY, binding TEXT NOT NULL, nonce TEXT NOT NULL, message TEXT NOT NULL, recipient TEXT NOT NULL, expires REAL NOT NULL)');
  await store.run('CREATE TABLE IF NOT EXISTS wallet_sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, account_id TEXT NOT NULL, expires REAL NOT NULL)');
 }
 const setCookie=(res,name,value,secure,maxAge)=>res.setHeader('Set-Cookie',name+'='+value+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+maxAge+(secure?'; Secure':''));
-export async function startSession(res,origin,userId,label){const token=randomBytes(32).toString('hex');await store.run('INSERT INTO wallet_sessions VALUES (?,?,?,?)',hash(token),userId,label,Date.now()+604800000);setCookie(res,'clue_wallet',token,origin.startsWith('https:'),604800)}
-export async function walletSession(req){if(req[AGENT_USER])return {user:{id:req[AGENT_USER],name:'Account',email:'Account'}};const token=cookie(req,'clue_wallet');if(!token)return null;const s=await store.get('SELECT user_id,account_id FROM wallet_sessions WHERE token=? AND expires>?',hash(token),Date.now());if(!s)return null;const hidden=String(s.user_id).startsWith('privy:');return {user:{id:s.user_id,name:hidden?'Account':s.account_id,email:hidden?'Account':s.account_id}}}
+export async function startSession(res,origin,userId,label){await initWalletAuth();const token=randomBytes(32).toString('hex');await store.run('INSERT INTO wallet_sessions VALUES (?,?,?,?)',hash(token),userId,label,Date.now()+604800000);setCookie(res,'clue_wallet',token,origin.startsWith('https:'),604800)}
+export async function walletSession(req){if(req[AGENT_USER])return {user:{id:req[AGENT_USER],name:'Account',email:'Account'}};await initWalletAuth();const token=cookie(req,'clue_wallet');if(!token)return null;const s=await store.get('SELECT user_id,account_id FROM wallet_sessions WHERE token=? AND expires>?',hash(token),Date.now());if(!s)return null;const hidden=String(s.user_id).startsWith('privy:');return {user:{id:s.user_id,name:hidden?'Account':s.account_id,email:hidden?'Account':s.account_id}}}
 export async function walletRoute(req,res,path,body,origin){
  const secure=origin.startsWith('https:');
  if(path==='/api/wallet/session'&&req.method==='GET')return await walletSession(req)||{};

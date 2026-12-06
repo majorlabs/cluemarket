@@ -28,7 +28,6 @@ if (isPostgres) {
 // Seals the assistant-wallet keys people connect (agent-wallet.mjs). Derived from the server secret, never stored.
 export const sealingKey = createHash('sha256').update('clue-agent-wallet:' + (process.env.CLUE_SEAL_SECRET || secret)).digest();
 export const auth = betterAuth({ secret, baseURL: process.env.BETTER_AUTH_URL || `http://127.0.0.1:${port}`, database, emailAndPassword: { enabled: false, minPasswordLength: 10 } });
-await (await auth.$context).runMigrations();
 const schema = `CREATE TABLE IF NOT EXISTS research_threads (
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, question TEXT NOT NULL,
  created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
@@ -104,23 +103,33 @@ CREATE TABLE IF NOT EXISTS research_results (
  market TEXT, model TEXT NOT NULL, retrieved_at TEXT NOT NULL,
  FOREIGN KEY(user_id) REFERENCES "user"(id) ON DELETE CASCADE
 )`;
-if (isPostgres) await database.query(schema); else database.exec(schema);
-// An assistant key can trade only if the person ticked that when making it. Keys made before this can only read.
-if (isPostgres) await database.query('ALTER TABLE agent_trades ADD COLUMN IF NOT EXISTS auto INTEGER NOT NULL DEFAULT 0'); else if (!database.prepare('PRAGMA table_info(agent_trades)').all().some(x => x.name === 'auto')) database.exec('ALTER TABLE agent_trades ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
-if (isPostgres) await database.query('ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS client_id TEXT'); else if (!database.prepare('PRAGMA table_info(agent_keys)').all().some(x => x.name === 'client_id')) database.exec('ALTER TABLE agent_keys ADD COLUMN client_id TEXT');
-if (isPostgres) await database.query('ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS can_trade INTEGER NOT NULL DEFAULT 0'); else if (!database.prepare('PRAGMA table_info(agent_keys)').all().some(x => x.name === 'can_trade')) database.exec('ALTER TABLE agent_keys ADD COLUMN can_trade INTEGER NOT NULL DEFAULT 0');
-if (isPostgres) await database.query('ALTER TABLE forecast_revisions ADD COLUMN IF NOT EXISTS market_snapshot TEXT'); else if (!database.prepare('PRAGMA table_info(forecast_revisions)').all().some(x => x.name === 'market_snapshot')) database.exec('ALTER TABLE forecast_revisions ADD COLUMN market_snapshot TEXT');
-for (const column of ['supporting_evidence','opposing_evidence']) { if (isPostgres) await database.query(`ALTER TABLE forecast_revisions ADD COLUMN IF NOT EXISTS ${column} TEXT NOT NULL DEFAULT ''`); else if (!database.prepare('PRAGMA table_info(forecast_revisions)').all().some(x => x.name === column)) database.exec(`ALTER TABLE forecast_revisions ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`); }
-const memoryColumns = [['forecast_revisions','market_id','TEXT'],['forecast_revisions','outcome_index','INTEGER NOT NULL DEFAULT 0'],['forecast_revisions','market_price','REAL'],['forecast_revisions','market_question','TEXT'],['forecast_revisions','outcome_label','TEXT'],['research_threads','lesson',"TEXT NOT NULL DEFAULT ''"]];
-for (const [table,column,type] of memoryColumns) { if (isPostgres) await database.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${type}`); else if (!database.prepare(`PRAGMA table_info(${table})`).all().some(x => x.name === column)) database.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`); }
+// Sets the database up. If the database cannot be reached at start-up, the site still serves markets and pages, and each
+// request that needs the database tries again and answers 503 until it can.
+async function initDb() {
+  await (await auth.$context).runMigrations();
+  if (isPostgres) await database.query(schema); else database.exec(schema);
+  // An assistant key can trade only if the person ticked that when making it. Keys made before this can only read.
+  if (isPostgres) await database.query('ALTER TABLE agent_trades ADD COLUMN IF NOT EXISTS auto INTEGER NOT NULL DEFAULT 0'); else if (!database.prepare('PRAGMA table_info(agent_trades)').all().some(x => x.name === 'auto')) database.exec('ALTER TABLE agent_trades ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
+  if (isPostgres) await database.query('ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS client_id TEXT'); else if (!database.prepare('PRAGMA table_info(agent_keys)').all().some(x => x.name === 'client_id')) database.exec('ALTER TABLE agent_keys ADD COLUMN client_id TEXT');
+  if (isPostgres) await database.query('ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS can_trade INTEGER NOT NULL DEFAULT 0'); else if (!database.prepare('PRAGMA table_info(agent_keys)').all().some(x => x.name === 'can_trade')) database.exec('ALTER TABLE agent_keys ADD COLUMN can_trade INTEGER NOT NULL DEFAULT 0');
+  if (isPostgres) await database.query('ALTER TABLE forecast_revisions ADD COLUMN IF NOT EXISTS market_snapshot TEXT'); else if (!database.prepare('PRAGMA table_info(forecast_revisions)').all().some(x => x.name === 'market_snapshot')) database.exec('ALTER TABLE forecast_revisions ADD COLUMN market_snapshot TEXT');
+  for (const column of ['supporting_evidence','opposing_evidence']) { if (isPostgres) await database.query(`ALTER TABLE forecast_revisions ADD COLUMN IF NOT EXISTS ${column} TEXT NOT NULL DEFAULT ''`); else if (!database.prepare('PRAGMA table_info(forecast_revisions)').all().some(x => x.name === column)) database.exec(`ALTER TABLE forecast_revisions ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`); }
+  const memoryColumns = [['forecast_revisions','market_id','TEXT'],['forecast_revisions','outcome_index','INTEGER NOT NULL DEFAULT 0'],['forecast_revisions','market_price','REAL'],['forecast_revisions','market_question','TEXT'],['forecast_revisions','outcome_label','TEXT'],['research_threads','lesson',"TEXT NOT NULL DEFAULT ''"]];
+  for (const [table,column,type] of memoryColumns) { if (isPostgres) await database.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${type}`); else if (!database.prepare(`PRAGMA table_info(${table})`).all().some(x => x.name === column)) database.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`); }
+}
+let ready = null;
+const ensure = () => (ready ||= initDb().catch((e) => { ready = null; console.error('database not ready:', e.code || e.message); throw Object.assign(new Error('The service is starting up. Try again in a moment.'), { status: 503 }); }));
+export const databaseReady = ensure;
+await ensure().catch(() => {});
 const params = sql => { let index=0; return sql.replace(/\?/g,()=>`$${++index}`); };
 let queue = Promise.resolve();
 async function sqliteExclusive(fn) { const previous=queue; let release; queue=new Promise(resolve=>{release=resolve}); await previous; try{return await fn()}finally{release()} }
 export const store = {
- async all(sql,...values) { return isPostgres ? (await database.query(params(sql),values)).rows : await sqliteExclusive(()=>database.prepare(sql).all(...values)); },
- async get(sql,...values) { return isPostgres ? (await database.query(params(sql),values)).rows[0] : await sqliteExclusive(()=>database.prepare(sql).get(...values)); },
- async run(sql,...values) { if(isPostgres){const result=await database.query(params(sql),values); return {changes:result.rowCount};} return sqliteExclusive(()=>database.prepare(sql).run(...values)); },
+ async all(sql,...values) { await ensure(); return isPostgres ? (await database.query(params(sql),values)).rows : await sqliteExclusive(()=>database.prepare(sql).all(...values)); },
+ async get(sql,...values) { await ensure(); return isPostgres ? (await database.query(params(sql),values)).rows[0] : await sqliteExclusive(()=>database.prepare(sql).get(...values)); },
+ async run(sql,...values) { await ensure(); if(isPostgres){const result=await database.query(params(sql),values); return {changes:result.rowCount};} return sqliteExclusive(()=>database.prepare(sql).run(...values)); },
  async transaction(fn) {
+  await ensure();
   if(isPostgres){const client=await database.connect();try{await client.query('BEGIN');const query=async(sql,...values)=>client.query(params(sql),values);const tx={get:async(sql,...values)=>(await query(sql,...values)).rows[0],run:async(sql,...values)=>query(sql,...values)};const result=await fn(tx);await client.query('COMMIT');return result;}catch(err){await client.query('ROLLBACK');throw err;}finally{client.release();}}
   return sqliteExclusive(async()=>{database.exec('BEGIN IMMEDIATE');try{const tx={get:async(sql,...values)=>database.prepare(sql).get(...values),run:async(sql,...values)=>database.prepare(sql).run(...values)};const result=await fn(tx);database.exec('COMMIT');return result;}catch(err){database.exec('ROLLBACK');throw err;}});
  }
