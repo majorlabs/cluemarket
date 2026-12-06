@@ -267,9 +267,6 @@ dialog .actions{margin-top:8px}
 .hero{grid-template-columns:minmax(0,1fr) 340px}
 .section-head h2{font-size:18px}
 
-.brand-sub{font-style:normal;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--muted);border:1px solid var(--line-strong);border-radius:999px;padding:2px 9px;margin-left:2px;align-self:center}
-.foot .brand-sub{font-size:12px}
-@media(max-width:560px){.top .brand-sub{display:none}}
 
 /* Responsive overrides. These must come last: the v2 rules above would otherwise re-apply the two-column hero on phones. */
 @media(max-width:1020px){.hero{grid-template-columns:minmax(0,1fr)}.ask-hero h1{max-width:none}}
@@ -598,7 +595,6 @@ main{flex:1;width:100%;padding-top:28px}
 .brand:hover img{transform:rotate(-14deg) scale(1.06)}
 .brand b{display:inline-block;animation:dot 3.2s var(--ease) infinite}
 @keyframes dot{0%,82%,100%{transform:none}88%{transform:translateY(-5px)}94%{transform:translateY(0) scaleX(1.2)}}
-.brand-sub{border-color:var(--line-strong);background:var(--brand-wash);color:var(--brand-text);font-size:11px;text-transform:uppercase;letter-spacing:.08em;padding:3px 8px}
 .search input{height:40px;background:var(--bg-2);border:1px solid var(--line);font-size:14px}
 .search input:focus{background:var(--surface);border-color:var(--brand);box-shadow:0 0 0 4px var(--brand-wash)}
 .search kbd{background:var(--surface);font-family:var(--mono)}
@@ -1220,3 +1216,4 @@ a.who:hover{border-color:var(--brand)}
 
 .calls-strip,.friends-strip{padding:16px}
 .calls-hero .landing-actions{display:flex;gap:8px;flex-wrap:wrap}
+#app>.seg{margin:14px 0}#app>h1+p.muted{margin:6px 0 0}

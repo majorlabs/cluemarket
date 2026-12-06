@@ -6,9 +6,9 @@
 
 [Live site](https://www.oncluemarket.xyz) · [Try it](#try-it-in-five-minutes) · [From your AI agent](#use-clue-from-your-ai-agent) · [Docs](https://www.oncluemarket.xyz/#/docs) · [Run it yourself](#quick-start) · [Audit](docs/AUDIT.md) · [Plan](docs/SOLANA_PLAN.md)
 
-[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Solana](https://img.shields.io/badge/built%20on-Solana-14F195.svg)](https://solana.com) [![World markets](https://img.shields.io/badge/markets%20on-World-000000.svg)](https://docs.world.xyz) [![Tests](https://img.shields.io/badge/tests-131%20passing-brightgreen.svg)](#quality-and-security)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Solana](https://img.shields.io/badge/built%20on-Solana-14F195.svg)](https://solana.com) [![World markets](https://img.shields.io/badge/markets%20on-World-000000.svg)](https://docs.world.xyz) [![Tests](https://img.shields.io/badge/tests-159%20passing-brightgreen.svg)](#quality-and-security)
 
-![The Clue Markets home page: markets from every category with live Yes and No prices](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/home.png)
+![The Clue home page: markets that end soon, with live countdowns and one-tap Up or Down](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/calls.png)
 
 ## What Clue is
 
@@ -41,7 +41,10 @@ Anyone can say "I called it" after the fact. Clue is where you say it first and 
 
 Entered in the Solana Perps and Prediction Markets hackathon. The Solana product below was built during the hackathon period, Dec 1 to Dec 8, 2026.
 
+- **Rooms.** One link for a duel ("I say Up, you?"), a game night (every market of one match) or an open chat. Anyone joins with a name and calls free from any country. People with a wallet can put real money on a market from inside the room: the trade is made on World from their own wallet, and the room counts it only after the server reads the transaction off Solana and checks the wallet, the side, the market and the time. A scoreboard shows right and wrong calls and, for real trades, money in and profit or loss. Paste the link of one X post to bring it into the room. See `clue-agent/rooms.mjs`.
 - **Calls: call it, prove it.** A front page of fast-ending markets with one-tap sealed calls, streaks and a daily leaderboard. See `callsView` in `clue-agent/public/app.js`, `endingSoon` in `clue-agent/world.mjs` and `rank` in `clue-agent/takes.mjs`.
+- **Practice mode.** Pretend $1,000 at real prices, no wallet, any country, saved in the browser. See `clue-agent/practice.mjs`.
+- **Send, CASH and History.** Move USDC, SOL or CASH from your own wallet to any Solana address; winnings arrive as CASH; History lists buys, sells and payouts. See `clue-agent/send.mjs`.
 - **Trading on Solana through World.** Buy and sell prediction-market positions with USDC or SOL. World builds the order, the person's own wallet signs it, and the server only relays the signed transaction. The server holds no keys and never signs. World's country rules are enforced on the server and fail closed. See `clue-agent/world.mjs` and `clue-agent/solana-client.js`.
 - **Solana wallets for everyone.** Email and Google sign-in creates an embedded Solana wallet through Privy, and Phantom and Solflare connect through the same sign-in. See `clue-agent/privy-client.jsx` and `clue-agent/privy-auth.mjs`.
 - **Market pages with a chart, live prices and Sell.** Price history by range, the best buy and sell prices with sizes, your position, and a Sell that shows what you would get. See `clue-agent/public/app.js`.
@@ -60,32 +63,41 @@ Clue started before the hackathon as a research and journaling tool for predicti
 
 Open **https://www.oncluemarket.xyz**. Nothing needs signing in until step 4.
 
-1. **Make a call.** The home page lists markets that end soon. Tap Up or Down on one (signing in is asked for at that point; a new wallet needs about 0.01 SOL for the seal). Or try **Practice mode** with pretend money, no wallet.
-1. **See all markets.** Open **Markets** for cards by category with Yes and No prices. Try the category chips and the search box.
-2. **Open one.** You should see the chance, a price chart, how it resolves, a Buy box for Yes or No, live buy and sell prices, and the takes on that market.
-3. **Research it.** Tap **Research it**. You should see a short answer with the evidence for and against, each with a link to its source.
-4. **Sign in.** Tap **Sign in** and choose email, Google, Phantom or Solflare. With email or Google you get a Solana wallet of your own, and its address is under your profile icon.
-5. **Buy.** Choose Yes or No, an amount and USDC or SOL, and tap **Buy**. Your wallet shows the order and you approve it. Trading follows World's country list.
-6. **Open your Portfolio.** You should see your position with its value and profit or loss. Tap **Sell** to close it (the **All** button fills in the whole position), or **Share** to make a card.
-7. **Make a take.** On a market, tap **Make a take**, write what you think, set how sure you are and tap **Seal my take**. Your wallet approves one small transaction, and you get a take page with the seal.
-8. **Open the leaderboard.** Wallets ranked by how often their sealed takes came true.
+1. **Make a call.** The home page lists markets that end soon. Tap Up or Down (you are asked to sign in at that point; a new wallet needs about 0.01 SOL for the seal). No wallet? Try **Practice mode** with pretend money.
+2. **Challenge a friend.** Tap **Challenge a friend on this** under any market, pick your side and send the link. Your friend opens it, types a name and picks theirs. No wallet needed. For a match, tap **Game night** and every market of it goes in one room.
+3. **See all markets.** Open **Markets** for cards by category with Yes and No prices. Try the category chips and the search box.
+4. **Open one.** You should see the chance, a price chart, how it resolves, a Buy box for Yes or No, live buy and sell prices, and the takes on that market.
+5. **Research it.** Tap **Research it**. You should see a short answer with the evidence for and against, each with a link to its source.
+6. **Sign in.** Tap **Sign in** and choose email, Google, Phantom or Solflare. With email or Google you get a Solana wallet of your own, and its address is under your profile icon.
+7. **Buy.** Choose Yes or No, an amount and USDC or SOL, and tap **Buy**. Your wallet shows the order and you approve it. Trading follows World's country list. In a room, tap **Put real money on it** to do the same inside the room.
+8. **Open your Portfolio.** You should see your position with its value and profit or loss. Tap **Sell** to close it, **Share** to make a card, or **Send** to move money out to any Solana address.
+9. **Make a take.** On a market, tap **Make a take**, write what you think, set how sure you are and tap **Seal my take**. Your wallet approves one small transaction, and you get a take page with the seal.
+10. **Open the leaderboard.** Wallets ranked by how often their sealed calls came true, with Today and All time.
 
-![A market page with the price chart, buy box and live prices](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/market.png)
+Money is never pooled. Every trade goes from the person's own wallet to World, winnings are paid to that same wallet, and **Send** moves them anywhere. A room only reads trades off Solana to count them; it holds nothing.
 
 <p>
-<img src="https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/phone.png" alt="A market page on a phone" width="300">
-<img src="https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/share-card.png" alt="A share card for a position" width="520">
+<img src="https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/phone.png" alt="The home page on a phone" width="300">
+<img src="https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/room.png" alt="A duel room on a phone: two players, their calls, the scoreboard and chat" width="300">
 </p>
+
+![A market page with the price chart, buy box, practice box and live prices](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/market.png)
+
+![All markets by category](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/home.png)
+
+![Practice mode: a pretend $1,000 portfolio](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/practice.png)
+
+![A share card for a position](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/share-card.png)
 
 ![The in-app docs](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/docs.png)
 
 ## Quality and security
 
-The Solana build was audited on Dec 6 using open-source tools. The full record, with what each tool found and what was fixed, is in [docs/AUDIT.md](docs/AUDIT.md).
+The Solana build was audited on Dec 6 using open-source tools. The full record, with what each tool found and what was fixed, is in [docs/AUDIT.md](docs/AUDIT.md). The scanner results below are from that audit. **Added after it:** Calls, Rooms, Practice mode and Send. They are covered by unit tests (including a room end to end, reading a trade off a transaction, and refusing a trade from the wrong wallet) and by browser runs, but the scanners have not been run over them again.
 
 | Check | Tool | Result |
 | --- | --- | --- |
-| Regression tests | `node --test` | 132 tests, 131 pass, 1 skipped by design |
+| Regression tests | `node --test` | 160 tests, 159 pass, 1 skipped by design |
 | Forgery and replay | `tests/seal-forgery.test.mjs` | 15 attempts to forge or replay a seal, all refused. They found and led to the fix for takes sealed after the result or with a false price |
 | Failure testing | A script that breaks one dependency at a time (World, Solana RPC, Postgres, sign-in, research) and sends 19 requests | 7 scenarios, no crashes. Found and fixed a crash when the database was down at start-up |
 | Known-vulnerable packages | `npm audit` | High-severity issue fixed. Moderate ones left, with reasons, in the audit |
@@ -136,10 +148,11 @@ flowchart LR
   S -->|reads the seal, checks signer and time| C
   S --> R[Research model with web search]
   A[Your AI agent: Claude, ChatGPT, ...] -->|MCP, signed in as you| S
-  S --- D[(Postgres: takes, replies, research, forecasts)]
+  S -->|reads a room trade, checks wallet, side and time| C
+  S --- D[(Postgres: takes, replies, rooms, research, forecasts)]
 ```
 
-The site is plain HTML, CSS and JavaScript served by a Node server. The server reads World's market data, asks World to build unsigned orders, checks the country rules, calls the research model, and keeps takes, replies and each user's research in Postgres. Orders, seals and replies are signed in the person's own wallet; the server never holds a key and never signs.
+The site is plain HTML, CSS and JavaScript served by a Node server. The server reads World's market data, asks World to build unsigned orders, checks the country rules, calls the research model, and keeps takes, replies, rooms (members, free calls, chat, counted trades) and each user's research in Postgres. Orders, seals and replies are signed in the person's own wallet; the server never holds a key and never signs.
 
 | Service | What it does |
 | --- | --- |
@@ -190,14 +203,18 @@ Settings (names only; never commit values):
 │   ├── world.mjs            World markets, charts, order book, orders, positions and the country check
 │   ├── solana-client.js     wallet, seal, buy and sell in the browser
 │   ├── solana-take.mjs      the take and its hash
-│   ├── takes.mjs            saved takes, seal and freshness checks, replies, leaderboard
+│   ├── takes.mjs            saved takes, seal and freshness checks, replies, leaderboard, streaks
+│   ├── rooms.mjs            rooms: duels, game nights, chat, free calls, real trades read off Solana, X posts
+│   ├── practice.mjs         practice accounts (pretend money at real prices)
+│   ├── send.mjs             checks for sending USDC, SOL and CASH out of your wallet
 │   ├── mcp.mjs              the MCP server at /api/mcp
 │   ├── journal.mjs          the Journal: forecasts scored against World markets
 │   ├── public/              the website (HTML, JavaScript, CSS, fonts)
 │   └── tests/               automated tests
 ├── docs/
 │   ├── AUDIT.md             the audit: tools, findings, fixes, what remains
-│   ├── SOLANA_PLAN.md       the build plan for this hackathon
+│   ├── SOLANA_PLAN.md       what was built for this hackathon, what is tested and what is not
+│   ├── SUBMISSION.md        the submission text, honest limits and the demo script
 │   ├── SECURITY_REVIEW.md   earlier security reviews
 │   └── images/              screenshots used in this README
 ├── CONTRIBUTING.md
