@@ -75,6 +75,20 @@ export function normalizeEvent(e) {
   return { ticker: e.ticker, title: e.title, subtitle: e.subtitle || '', image: e.imageUrl || null, category: e.category || '', volume: num(e.volume) || 0, markets: (e.markets || []).map((m) => normalizeMarket(m, e)).filter((m) => m.status === 'active' && m.yes && m.no && m.yesMint) };
 }
 
+/**
+ * Markets that end soon, soonest first, for the "Ends soon" screen. Takes the events World lists and flattens their markets.
+ * Keeps open markets that still have both prices and close within `hours`.
+ */
+export function endingSoon(events, now = Date.now() / 1000, hours = 36) {
+  const out = [];
+  for (const e of events) for (const m of e.markets || []) {
+    if (m.status !== 'active' || !(m.yes >= 0.02 && m.yes <= 0.98) || !(m.no >= 0.02 && m.no <= 0.98)) continue;
+    if (!m.closeTime || m.closeTime <= now + 90 || m.closeTime > now + hours * 3600) continue;
+    out.push({ ...m, eventTitle: m.eventTitle || e.title, category: e.category || '', updown: /\bup or down\b/i.test(e.title || '') });
+  }
+  return out.sort((a, b) => a.closeTime - b.closeTime || b.volume - a.volume);
+}
+
 /** The query string for GET /order. Only known fields pass through; the fee is added from the server's own settings. */
 export function orderQuery(q, env = process.env) {
   const get = (k) => (q.get ? q.get(k) : q[k]);
@@ -145,6 +159,13 @@ export async function worldRoute(req, res, url, { json, getBody }, env = process
       if (!MINT.test(w)) { json(res, 400, { error: 'That wallet address is not valid.' }); return true; }
       const d = await meta(`/api/v1/activity?${new URLSearchParams({ wallet: w, limit: '50' })}`, env, 4000);
       json(res, 200, { activity: (d.activity || []).map(normalizeActivity) }); return true;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/world/ending') {
+      // Each category separately, soonest first, so fast crypto and sports markets are not crowded out by one busy category.
+      const cats = Object.keys((await meta('/api/v1/categories?status=active', env, 300000)).categories || {}).filter((c) => /^[a-z0-9-]{1,30}$/.test(c));
+      const lists = await Promise.all(cats.map((c) => meta(`/api/v1/events?${new URLSearchParams({ limit: '30', withNestedMarkets: 'true', status: 'active', category: c, sortBy: 'strikeDate', sortOrder: 'asc' })}`, env, 20000).then((d) => (d.events || []).map(normalizeEvent), () => [])));
+      const events = lists.flat();
+      json(res, 200, { now: Math.floor(Date.now() / 1000), markets: endingSoon(events).slice(0, 40) }); return true;
     }
     if (req.method === 'GET' && url.pathname === '/api/world/events') {
       const cat = url.searchParams.get('category') || '';

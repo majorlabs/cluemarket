@@ -1170,3 +1170,31 @@ a.who:hover{border-color:var(--brand)}
 .practice-card h2{margin:0}
 .practice-card p{margin:0}
 .practice-pos{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* Calls: the front page */
+.calls-hero{display:grid;gap:10px;margin:8px 0 18px}
+.calls-hero h1{margin:0;font-size:clamp(30px,6vw,46px);letter-spacing:-.03em}
+.calls-hero p{margin:0}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--brand-text,var(--brand))}
+.calls-strip{display:grid;gap:12px;margin-bottom:14px}
+.calls-strip h2{margin:0}
+.calls-stats{display:flex;gap:26px;flex-wrap:wrap}
+.calls-stats div{display:grid}
+.calls-stats b{font-size:26px}
+.calls-recent{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.calls-recent li{display:flex;gap:10px;align-items:center;min-width:0}
+.calls-recent a{overflow-wrap:anywhere;color:var(--ink);text-decoration:none}
+.pill.won{background:#1f8f4f22;color:#1f8f4f}.pill.lost{background:#c0392b22;color:#c0392b}.pill.open{background:var(--bg-2,#0001);color:var(--muted)}
+.calls-filters{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 12px}
+.calls-list{display:grid;gap:10px}
+.calls-group{margin:14px 0 2px;font-size:15px}
+.call-row{display:grid;gap:10px;padding:14px}
+.call-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.call-title{font-weight:650;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
+.call-clock{font-variant-numeric:tabular-nums;font-weight:700;color:var(--brand-text,var(--brand));flex:none}
+.call-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.call-btn{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:52px;padding:0 16px;border-radius:14px;border:1px solid var(--line-strong,var(--line));background:var(--surface);color:var(--ink);font:inherit;font-size:16px}
+.call-btn.yes{border-color:#1f8f4f88}.call-btn.no{border-color:#c0392b88}
+.call-btn:hover:not(:disabled){background:var(--surface-2,var(--bg))}
+.call-btn:disabled{opacity:.45}
+.call-done{display:flex;gap:14px;flex-wrap:wrap;align-items:center}

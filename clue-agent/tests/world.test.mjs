@@ -63,3 +63,13 @@ test('normalizeHistory sorts points, drops bad ones', async () => {
   const h = normalizeHistory({ points: [{ ts: 20, percentage: 0.5 }, { ts: 10, percentage: 0.4 }, { ts: 30, percentage: 7 }, { ts: 'x', percentage: 0.1 }] });
   assert.deepEqual(h, [{ t: 10, p: 0.4 }, { t: 20, p: 0.5 }]);
 });
+
+import { endingSoon } from '../world.mjs';
+test('ends soon: only open, priced markets closing within the window, soonest first', () => {
+  const now = 1000000, mk = (o) => ({ ticker: 'T', status: 'active', yes: 0.5, no: 0.5, closeTime: now + 600, volume: 1, ...o });
+  const rows = endingSoon([{ title: 'BTC Up or Down - 60 Minutes', category: 'crypto', markets: [
+    mk({ ticker: 'late', closeTime: now + 7200 }), mk({ ticker: 'soon', closeTime: now + 600 }), mk({ ticker: 'past', closeTime: now - 5 }),
+    mk({ ticker: 'far', closeTime: now + 99 * 3600 }), mk({ ticker: 'nopx', yes: 0 }), mk({ ticker: 'closed', status: 'closed' }), mk({ ticker: 'noclose', closeTime: null })] }], now);
+  assert.deepEqual(rows.map((r) => r.ticker), ['soon', 'late']);
+  assert.equal(rows[0].updown, true); assert.equal(rows[0].category, 'crypto');
+});

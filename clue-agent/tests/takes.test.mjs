@@ -38,3 +38,11 @@ test('the seal is read off Solana and must match the take and the signer', async
   await assert.rejects(verifySeal(rec, sig, { fetchImpl: async () => ({ json: async () => ({}) }), tries: 1, wait: 1 }), /not shown/);
   assert.equal(takeId('abcdef0123456789ffff').length, 16);
 });
+
+test('streak: counts the unbroken run of right calls ending with the latest one', () => {
+  const R = (owner, at, right) => ({ owner, at, standing: { status: 'resolved', right, brier: right ? 0.1 : 0.4 } });
+  const r = rank([R('A', '2026-12-06T10:00', true), R('A', '2026-12-06T10:05', true), R('A', '2026-12-06T10:10', false), R('A', '2026-12-06T10:15', true), R('A', '2026-12-06T10:20', true),
+    R('B', '2026-12-06T10:00', true), R('B', '2026-12-06T10:05', false), { owner: 'B', at: '2026-12-06T10:10', standing: { status: 'open' } }]);
+  assert.equal(r.find((x) => x.owner === 'A').streak, 2);
+  assert.equal(r.find((x) => x.owner === 'B').streak, 0);
+});
