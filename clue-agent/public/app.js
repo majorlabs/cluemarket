@@ -132,13 +132,6 @@ function openAccountDialog(message) {
   );
   if (!dialog.open) dialog.showModal();
 }
-async function connectWallet() {
-  dialog.close();
-  $("account-open").disabled = true;
-  try { await window.clueConnect(); await refreshAccount(); }
-  catch (e) { openAccountDialog(); $("account-status").textContent = e.message || "Connection cancelled. Try again."; }
-  finally { $("account-open").disabled = false; }
-}
 let privyLoading = null;
 let tradingLoading = null, tradingSetup = null;   // tradingSetup: the trading account for the signed-in user (balance null until read)
 // Trading setup is remembered on this device so a refresh does not ask again. Only two public addresses are kept, never keys.

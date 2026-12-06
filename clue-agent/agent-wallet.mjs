@@ -25,7 +25,7 @@ const today = (now) => now.toISOString().slice(0, 10);
 const money = (n) => Math.round(n * 100) / 100;
 
 export function seal(key, text) { const iv = randomBytes(12); const c = createCipheriv('aes-256-gcm', key, iv); const body = Buffer.concat([c.update(text, 'utf8'), c.final()]); return [iv, c.getAuthTag(), body].map((b) => b.toString('base64')).join('.'); }
-export function unseal(key, sealed) { const [iv, tag, body] = sealed.split('.').map((x) => Buffer.from(x, 'base64')); const d = createDecipheriv('aes-256-gcm', key, iv); d.setAuthTag(tag); return Buffer.concat([d.update(body), d.final()]).toString('utf8'); }
+export function unseal(key, sealed) { const [iv, tag, body] = sealed.split('.').map((x) => Buffer.from(x, 'base64')); if (tag.length !== 16) throw new Error('bad seal'); const d = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 }); d.setAuthTag(tag); return Buffer.concat([d.update(body), d.final()]).toString('utf8'); }
 
 async function outlayer(key, method, path, body) {
   const r = await fetch(OUTLAYER() + path, { method, headers: { Authorization: 'Bearer ' + key, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) });

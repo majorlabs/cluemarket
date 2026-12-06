@@ -1,0 +1,37 @@
+# Audit and failure testing (Dec 6, 2026)
+
+This is the record of the audit of the Solana build: what was run, what it found, what was fixed, and what is left. Only Clue's own code and local copies of it were tested. Nothing was run against the live site or anyone else's systems.
+
+## Tools used
+
+| Check | Tool | Result |
+| --- | --- | --- |
+| Known-vulnerable packages | `npm audit` | 8 found (1 high). 1 high fixed. 7 remain, listed below. |
+| Secrets in the code and git history | `trufflehog3`, plus pattern searches over every revision (private keys, database URLs with passwords, API key formats) | None found. Hits from the first scan were in `node_modules` and bundled third-party code only. |
+| Code weaknesses | Semgrep with the JavaScript, Node.js, secrets and OWASP Top Ten rule sets (114 rules on the app's own code) | 6 findings. All dealt with, see below. |
+| Style and security lint | ESLint with `eslint-plugin-security` | Clean. 3 older errors fixed. |
+| Failure testing | A script that starts the server with one dependency broken at a time and sends 19 requests, including garbage bodies, a 300 KB body and path-traversal attempts | 7 scenarios, 0 crashes, no stack traces in answers, no 5xx other than 502 and 503. |
+| Regression tests | `node --test` | 204 tests, 203 pass, 1 skipped by design. |
+
+## Findings and fixes
+
+| # | Severity | Finding | Fix |
+| - | - | - | - |
+| 1 | High | `ws` 7.5.13 could be exhausted of memory by a server that floods pongs (GHSA-37g9-w4hg-h9qr), pulled in by the RPC and wallet libraries. | Updated with `npm audit fix`. |
+| 2 | High (found by breaking things) | If the database was unreachable when the server started, the whole process crashed, so even the markets pages and World routes were down. | The database now sets itself up lazily and retries on the next request. The site and the World routes keep working. Routes that need the database answer 503 with a plain message. Test: `tests/resilience.test.mjs`. |
+| 3 | Medium | A third-party NEAR wallet bundle (`wallet.js`, about 600 KB) was loaded on every page and never used. It contains wildcard `postMessage` calls. | Removed the bundle, its source and the `@hot-labs/near-connect` package. Less code is shipped to every visitor. |
+| 4 | Medium | AES-GCM decryption in `agent-wallet.mjs` did not fix the authentication tag length. | The tag length is now fixed at 16 bytes and checked. That module belongs to the earlier version and is not part of the Solana product. |
+| 5 | Low | Three lint errors in `mcp.mjs` and `server.mjs`. | Fixed. |
+
+## What remains, and why
+
+- **`@solana/web3.js` 1.98.4 pulls in `jayson`, `uuid` and `stream-json` with moderate advisories** (denial of service on crafted input, a buffer check that only applies when a caller passes its own buffer). Clue only talks to its own configured Solana RPC through it. npm's suggested fix is a breaking major version, so this is left for after the hackathon and noted here.
+- **`@near-js/crypto` pulls in `elliptic` (low).** It is used only by the older NEAR wallet sign-in route on the server. Removing that route is the clean fix and is planned.
+- **Older server modules from the earlier version** (the Polymarket funding, signing and agent-wallet code) are no longer reachable from the product. They stay in the repository as history and are the next candidates for deletion.
+- **Third-party scanners not run yet:** OWASP ZAP and Lighthouse. They are planned next.
+
+## Quantum computers
+
+- Solana wallets sign with Ed25519. A large quantum computer could in theory break that scheme. None exists today, and the signature scheme is chosen by Solana and by the wallets, not by Clue.
+- Clue's own cryptography is the SHA-256 seal of a take. Quantum attacks only weaken a hash slightly, so it stays safe.
+- Clue uses no custom cryptography. Every signature is made by the person's own wallet and every hash is from the platform's standard library, so when Solana and wallets move to post-quantum signatures, Clue follows without a redesign. Clue does not claim to be "quantum-safe".

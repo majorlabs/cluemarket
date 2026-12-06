@@ -26,7 +26,7 @@ import {fundingQuote,SOURCES,DEST} from './fund.mjs';
 import {builderHeaders,checkSignRequest} from './pm-sign.mjs';
 import {worldRoute,marketByTicker} from './world.mjs';
 import {takesRoute} from './takes.mjs';
-await initWalletAuth();
+await initWalletAuth().catch(()=>{});   // if the database is down at start, it is set up again on the first request that needs it
 
 const port = Number(process.env.PORT || 3000);
 const hosted=process.env.CLUE_HOSTED === '1';
@@ -50,7 +50,7 @@ const marketLookup=new HourlyBudget(1200);   // names for the orders on the Port
 const researchGlobal=new HourlyBudget(Math.max(1,Number(process.env.CLUE_RESEARCH_GLOBAL_PER_HOUR)||60));
 // Research runs after the reply is sent, so jobs live in the database: any server instance can answer how one is going.
 // On Vercel, waitUntil keeps the function alive until the work is done; on a plain Node server the promise simply runs.
-const keepAlive=(p)=>{try{waitUntil(p);}catch{}return p;};
+const keepAlive=(p)=>{try{waitUntil(p);}catch{/* not running on a host that supports waitUntil */}return p;};
 const JOB_TIMEOUT_MS=10*60000;
 const sweepJobs=()=>store.run("UPDATE research_jobs SET status='failed', code=504, error=? WHERE status='running' AND started_at<?",'The research took too long and was stopped. Please try again.',Date.now()-JOB_TIMEOUT_MS).catch(()=>{});
 const NO_RESEARCH_YET='Started from a forecast. No research has been run yet.';
@@ -416,7 +416,7 @@ const handler=async(req,res)=>{ try {
   if(!row) return json(res,404,{error:'No such research.'});
   return json(res,200,{status:'done',content:row.content,sources:JSON.parse(row.sources),model:row.model,retrievedAt:row.retrieved_at,searchReported:true,researchId:jobMatch[1],allowance:await allowance(owner)});
  }
- if((req.method==='GET'||req.method==='HEAD') && ['/','/app.js','/style.css','/wallet.js','/theme.js','/privy.js','/trading.js','/ticket.js','/card.js','/trading-extra.js','/solana.js'].includes(url.pathname)) { const path=url.pathname==='/'?'index.html':url.pathname.slice(1); const content=await readFile(new URL(`./public/${path}`,import.meta.url)); res.writeHead(200,{'Content-Type':path.endsWith('.html')?'text/html; charset=utf-8':path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; img-src 'self' data: blob: https://polymarket-upload.s3.us-east-2.amazonaws.com https://m.world.xyz; style-src 'self'; script-src 'self'; connect-src 'self' https: wss:; frame-src https: blob:; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"}); return res.end(req.method==='HEAD'?undefined:content); }
+ if((req.method==='GET'||req.method==='HEAD') && ['/','/app.js','/style.css','/theme.js','/privy.js','/trading.js','/ticket.js','/card.js','/trading-extra.js','/solana.js'].includes(url.pathname)) { const path=url.pathname==='/'?'index.html':url.pathname.slice(1); const content=await readFile(new URL(`./public/${path}`,import.meta.url)); res.writeHead(200,{'Content-Type':path.endsWith('.html')?'text/html; charset=utf-8':path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; img-src 'self' data: blob: https://polymarket-upload.s3.us-east-2.amazonaws.com https://m.world.xyz; style-src 'self'; script-src 'self'; connect-src 'self' https: wss:; frame-src https: blob:; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"}); return res.end(req.method==='HEAD'?undefined:content); }
  if(req.method==='GET' && ['/fonts/geist-latin-wght-normal.woff2','/fonts/geist-mono-latin-wght-normal.woff2'].includes(url.pathname)) {const content=await readFile(new URL('./public'+url.pathname,import.meta.url));res.writeHead(200,{'Content-Type':'font/woff2','Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'});return res.end(content);}
  if(req.method==='GET' && ASSET_TYPES[url.pathname]) {const content=await readFile(new URL('./public'+url.pathname,import.meta.url));res.writeHead(200,{'Content-Type':ASSET_TYPES[url.pathname],'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});return res.end(content);}
  json(res,404,{error:'Not found'});

@@ -134,7 +134,7 @@ const run = {
     return { approveHere: `${SITE}/#/m/${encodeURIComponent(ticker)}?side=${side}&usd=${usd}`, ticker, side, amount_usd: usd,
       note: 'Nothing has been bought. Give the person this link. They review the order and approve it in their own wallet. Trading is not available in every country.' };
   },
-  async draft_take(a, d, u) {
+  async draft_take(a) {
     const ticker = String(a.ticker || '');
     if (!/^[A-Z0-9][A-Z0-9-]{2,80}$/.test(ticker)) throw Object.assign(new Error('Give a World market ticker from search_markets.'), { toolError: true });
     const p = new URLSearchParams({ m: ticker, t: String(a.text || '').slice(0, 280), side: a.side === 'no' ? 'no' : 'yes' }); if (a.confidence) p.set('conf', String(Math.round(Number(a.confidence))));
