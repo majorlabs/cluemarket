@@ -1164,3 +1164,9 @@ a.who:hover{border-color:var(--brand)}
 .hist-main{display:flex;justify-content:space-between;gap:10px}
 .hist-title{color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
 .hist-nums{display:flex;gap:12px;flex-wrap:wrap}
+
+/* Practice mode */
+.practice-card{display:grid;gap:10px}
+.practice-card h2{margin:0}
+.practice-card p{margin:0}
+.practice-pos{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}

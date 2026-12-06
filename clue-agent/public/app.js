@@ -296,6 +296,7 @@ async function route() {
   if (parts[0] === "agents") { setNav("agents"); return agentsView(); }
   if (parts[0] === "connect") { setNav(""); return connectView(parts[1] || ""); }
   if (parts[0] === "docs") { setNav(""); return docsView(parts[1]); }
+  if (parts[0] === "practice") { setNav(""); return practiceView(stale); }
   if (parts[0] === "portfolio") { setNav("portfolio"); return worldPortfolioView(stale); }
   if (parts[0] === "m" && parts[1]) { setNav("markets"); return marketPageView(decodeURIComponent(parts[1]), stale, qs); }
   if (parts[0] === "markets") { setNav("markets"); return marketsView(qs, stale); }
@@ -453,7 +454,7 @@ async function marketsView(qs, stale) {
     el("p", { class: "eyebrow", text: "Prediction markets on Solana" }),
     el("h1", { text: "Buy Yes or No on what happens next." }),
     el("p", { class: "lead", text: "Crypto, politics, the economy, sports and more. Research any market, make your call, and follow forecasters who can prove they were right." }),
-    el("div", { class: "landing-actions" }, el("a", { class: "btn primary", href: "#/ask", text: "Research a question" }), el("a", { class: "btn", href: "#/takes", text: "See takes" }), el("a", { class: "btn", href: "#/leaders", text: "Leaderboard" }))) : null;
+    el("div", { class: "landing-actions" }, el("a", { class: "btn primary", href: "#/ask", text: "Research a question" }), el("a", { class: "btn", href: "#/practice", text: "Try with practice money" }), el("a", { class: "btn", href: "#/takes", text: "See takes" }), el("a", { class: "btn", href: "#/leaders", text: "Leaderboard" }))) : null;
   const chips = el("nav", { class: "chips", "aria-label": "Categories" });
   const drawChips = (cats) => chips.replaceChildren(...[["", "All"], ...cats.map((c) => [c, CAT_LABEL[c] || c[0].toUpperCase() + c.slice(1)])].map(([c, label]) => el("a", { class: "chipb", href: c ? `#/markets?c=${c}` : "#/", "aria-current": c === cat ? "page" : null, text: label })));
   drawChips(Object.keys(CAT_LABEL));
@@ -540,12 +541,14 @@ async function marketPageView(ticker, stale, qs = new URLSearchParams()) {
   const buyBtn = el("button", { class: "btn primary", type: "button" });
   const posBox = el("section", { class: "card pos-card", hidden: true });
   const resolved = m.result === "yes" || m.result === "no";
+  const pc = practiceCard(m, st, open);
   function drawBuy() {
     sideBox.replaceChildren(...["yes", "no"].map((k) => el("button", { type: "button", "aria-pressed": String(st.side === k), class: k, text: `${k === "yes" ? "Yes" : "No"} ${cents(m[k])}`, onclick: () => { st.side = k; drawBuy(); } })));
     const px = m[st.side], pay = S.payoutIfRight(st.usd, px);
     summary.textContent = pay ? `$${st.usd} buys ${pay.shares.toFixed(2)} shares of ${st.side === "yes" ? "Yes" : "No"}. They pay $${pay.payout.toFixed(2)} if it comes true, nothing if not.` : "";
     buyBtn.textContent = st.busy ? "Working…" : st.addr ? `Buy ${st.side === "yes" ? "Yes" : "No"} for $${st.usd || 0}` : "Sign in to buy";
     buyBtn.disabled = st.busy || !st.allowed || !(st.usd >= 1);
+    pc.draw();
   }
   buyBtn.addEventListener("click", async () => {
     if (st.busy) return; st.busy = true; say(""); drawBuy();
@@ -576,9 +579,9 @@ async function marketPageView(ticker, stale, qs = new URLSearchParams()) {
     el("label", { class: "take-field" }, el("span", { text: "Amount in dollars" }), amount), el("div", { class: "take-field" }, el("span", { text: "How you pay" }), payPicker(st, drawBuy).box),
     summary, funds, buyBtn, status, geo,
     el("div", { class: "take-actions" }, el("a", { class: "btn small", href: `#/take?m=${encodeURIComponent(m.ticker)}`, text: "Make a take on this" }), el("a", { class: "btn small", href: `#/ask?m=${encodeURIComponent(m.ticker)}&q=${encodeURIComponent(m.title)}`, text: "Research it" }))) : null;
-  app.replaceChildren(crumb, head, ...(open ? [marketChart(m)] : []), el("div", { class: "mk-cols" }, el("div", null, ...kids(buy, posBox, open ? marketBookCard(m) : null)), takesBox));
+  app.replaceChildren(crumb, head, ...(open ? [marketChart(m)] : []), el("div", { class: "mk-cols" }, el("div", null, ...kids(buy, pc.box, posBox, open ? marketBookCard(m) : null)), takesBox));
   drawBuy();
-  S.access().then((a) => { st.allowed = !!a.allowed; if (!a.allowed) geo.textContent = a.reason === "unknown" ? "We could not confirm your country, so trading is off for this visit." : "Trading is not available in your country. You can still read, research and make takes."; drawBuy(); }).catch(() => {});
+  S.access().then((a) => { st.allowed = !!a.allowed; if (!a.allowed) geo.textContent = a.reason === "unknown" ? "We could not confirm your country, so real trading is off for this visit. You can still use Practice below." : "Trading is not available in your country. You can still read, research and make takes."; drawBuy(); }).catch(() => {});
   api(`/api/takes?market=${encodeURIComponent(m.ticker)}`).then((d) => { if (!stale()) takesBox.replaceChildren(el("h2", { text: "Takes on this market" }), ...(d.takes.length ? d.takes.slice(0, 8).map(takeCard) : [el("p", { class: "muted", text: "No takes yet. Be the first to seal one." })])); }).catch(() => { takesBox.remove(); });
   st.addr = await solAddress(user ? 12000 : 0);
   if (stale()) return;
@@ -644,7 +647,7 @@ function sendCard(S, addr, getBalances) {
     const max = el("button", { class: "btn small", type: "button", text: "Max", disabled: st.busy || st.step === "confirm", onclick: async () => { try { const b = await getBalances(); amt.value = S.maxSend(st.token, b[st.token]); } catch (e) { fail(e); } } });
     to.disabled = amt.disabled = st.busy || st.step === "confirm";
     const confirming = st.step === "confirm";
-    box.replaceChildren(
+    box.replaceChildren(...kids(
       el("h2", { text: "Send" }), el("p", { class: "muted small", text: "Move USDC, SOL or CASH (what winning positions pay out in) out of this wallet to any Solana address. Check the address: a transfer cannot be undone." }),
       el("label", { class: "take-field" }, el("span", { text: "To" }), to),
       el("div", { class: "take-field" }, el("span", { text: "Token" }), tok),
@@ -653,7 +656,7 @@ function sendCard(S, addr, getBalances) {
       el("div", { class: "actions" },
         confirming ? el("button", { class: "btn", type: "button", text: "Back", disabled: st.busy, onclick: () => { st.step = "form"; say(""); draw(); } }) : null,
         el("button", { class: "btn primary", type: "button", disabled: st.busy, text: st.busy ? "Sending…" : confirming ? "Confirm and send" : "Review", onclick: confirming ? go : review })),
-      note);
+      note));
   };
   const review = async () => {
     say("");
@@ -1456,6 +1459,81 @@ async function sharedView(shareId) {
       el("div", { class: "card pad", style: "margin-top:20px" }, el("span", { class: "label", style: "color:var(--brand-text);font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase", text: "Sources" }), sourceChips(d.snapshot.sources || []), text),
       el("p", { class: "note", text: "Shared by its author. Their private forecasts stay private." })));
   } catch (e) { app.replaceChildren(errBox("Shared research unavailable", e.message)); }
+}
+
+/* ---------- practice mode ---------- */
+// Pretend money at real prices. It needs no wallet and works from any country. The account lives in this browser only.
+const PRACTICE_KEY = "clue-practice-v1";
+let memoryPractice = null;
+function practiceLoad() {
+  const P = window.clueSolana.practice;
+  if (memoryPractice) return memoryPractice;
+  try { return P.sanitize(localStorage.getItem(PRACTICE_KEY)); } catch { return P.newState(); }
+}
+function practiceSave(st) {
+  memoryPractice = null;
+  try { localStorage.setItem(PRACTICE_KEY, JSON.stringify(st)); } catch { memoryPractice = st; }   // private window: lasts until the tab closes
+}
+
+/** The Practice box on a market page. It follows the side and amount chosen in the Buy box. */
+function practiceCard(m, st, open) {
+  const P = window.clueSolana.practice, box = el("section", { class: "card practice-card" }), note = el("p", { class: "take-status", role: "status" });
+  const say = (t, bad) => { note.textContent = t || ""; note.classList.toggle("bad", !!bad); };
+  let acct = practiceLoad();
+  if (m.result === "yes" || m.result === "no") { const after = P.settle(acct, { ticker: m.ticker, result: m.result }); if (after !== acct) { acct = after; practiceSave(acct); } }
+  const act = (fn) => { try { acct = fn(acct); practiceSave(acct); say(""); } catch (e) { say(e.message, true); } draw(); };
+  function draw() {
+    const mine = ["yes", "no"].map((k) => acct.positions[P.key(m.ticker, k)]).filter(Boolean);
+    box.replaceChildren(...kids(el("h2", { text: "Practice" }),
+      el("p", { class: "muted small", text: `Try it with pretend money. Real prices, no wallet, works in any country. You have ${usd2(acct.cash)} of ${usd2(P.START_CASH)} left.` }),
+      open ? el("button", { class: "btn", type: "button", disabled: !(st.usd >= 1), text: `Practice buy ${st.side === "yes" ? "Yes" : "No"} for $${st.usd || 0}`,
+        onclick: () => act((a) => P.buy(a, { ticker: m.ticker, title: m.title, side: st.side, price: m[st.side], usd: Number(st.usd) })) }) : null,
+      ...mine.map((p) => el("div", { class: "practice-pos" }, el("span", { text: `${p.side === "yes" ? "Yes" : "No"}: ${p.shares.toFixed(2)} shares, paid ${usd2(p.cost)}` }),
+        open ? el("button", { class: "btn small", type: "button", text: "Sell all", onclick: () => act((a) => P.sell(a, { ticker: m.ticker, side: p.side, price: m[p.side] })) }) : null)),
+      note, el("a", { class: "small", href: "#/practice", text: "See your practice portfolio" })));
+  }
+  draw();
+  return { box, draw };
+}
+
+async function practiceView(stale) {
+  const S = window.clueSolana, P = S.practice;
+  app.replaceChildren(el("h1", { text: "Practice portfolio" }), el("p", { class: "loading", role: "status", text: "Loading prices…" }));
+  let acct = practiceLoad();
+  const tickers = [...new Set(Object.values(acct.positions).map((p) => p.ticker))];
+  const got = await Promise.all(tickers.map((t) => S.worldMarket(t).catch(() => null)));
+  if (stale()) return;
+  const mk = {}; tickers.forEach((t, i) => { if (got[i]) mk[t] = got[i]; });
+  let changed = false;
+  for (const [t, m] of Object.entries(mk)) if (m.result === "yes" || m.result === "no") { acct = P.settle(acct, { ticker: t, result: m.result }); changed = true; }
+  if (changed) practiceSave(acct);
+  const marks = {}; for (const [t, m] of Object.entries(mk)) marks[t] = { yes: m.yes, no: m.no };
+  const sum = P.summary(acct, marks), stat = (label, v, tone = "") => el("div", { class: `card pf-stat ${tone}` }, el("small", { class: "muted", text: label }), el("b", { class: "num", text: v }));
+  const signedUsd = (n) => `${n >= 0 ? "+" : "−"}${usd2(Math.abs(n))}`;
+  const redraw = () => practiceView(stale);
+  const sellAll = (p) => { try { practiceSave(P.sell(acct, { ticker: p.ticker, side: p.side, price: mk[p.ticker][p.side] })); } catch (e) { alert(e.message); } redraw(); };
+  let sure = false;
+  const reset = el("button", { class: "btn small", type: "button", text: "Start over with $1,000", onclick: () => { if (!sure) { sure = true; reset.textContent = "Tap again to erase and start over"; return; } practiceSave(P.newState()); redraw(); } });
+  const rows = sum.rows.map((p) => {
+    const m = mk[p.ticker], live = m && m.status === "active" && m[p.side];
+    return el("li", null,
+      el("div", { class: "hist-main" }, el("b", { text: `${p.side === "yes" ? "Yes" : "No"} · ${p.shares.toFixed(2)} shares` }), el("span", { class: p.pnl >= 0 ? "pos" : "neg", text: signedUsd(p.pnl) })),
+      el("a", { class: "hist-title", href: `#/m/${encodeURIComponent(p.ticker)}`, text: p.title }),
+      el("div", { class: "hist-nums muted small" }, el("span", { text: `Paid ${usd2(p.cost)}` }), el("span", { text: `Worth ${usd2(p.worth)}` }),
+        live ? el("button", { class: "btn small", type: "button", text: "Sell all", onclick: () => sellAll(p) }) : el("span", { text: "Waiting for the result" })));
+  });
+  const word = { buy: "Bought", sell: "Sold", payout: "Paid out", lost: "Ended worthless" };
+  const hist = acct.history.map((h) => el("li", null,
+    el("div", { class: "hist-main" }, el("b", { text: `${word[h.kind]} ${h.side === "yes" ? "Yes" : "No"}` }), el("span", { class: "muted small", text: new Date(h.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) })),
+    el("a", { class: "hist-title", href: `#/m/${encodeURIComponent(h.ticker)}`, text: h.title }),
+    el("div", { class: "hist-nums muted small" }, el("span", { text: usd2(h.usd) }), el("span", { text: `at ${Math.round(h.price * 100)}¢` }), h.pnl !== undefined ? el("span", { class: h.pnl >= 0 ? "pos" : "neg", text: signedUsd(h.pnl) }) : null)));
+  app.replaceChildren(...kids(el("h1", { text: "Practice portfolio" }),
+    el("p", { class: "muted", text: "Pretend money at real market prices. Nothing here uses a wallet, and nothing is bought for real. It is saved in this browser only." }),
+    el("div", { class: "pf-world" }, el("div", { class: "pf-summary" }, stat("Total", usd2(sum.total), "big"), stat("Cash", usd2(sum.cash)), stat("In positions", usd2(sum.positionsValue)), stat("Since start", signedUsd(sum.profit), sum.profit > 0 ? "pos" : sum.profit < 0 ? "neg" : ""))),
+    sum.rows.length ? el("section", { class: "card history-card" }, el("h2", { text: "Open positions" }), el("ul", { class: "hist-list" }, ...rows))
+      : el("div", { class: "card empty" }, el("p", { class: "muted", text: "No positions yet. Open any market and tap Practice buy." }), el("a", { class: "btn primary", href: "#/markets", text: "Browse markets" })),
+    acct.history.length ? el("section", { class: "card history-card" }, el("h2", { text: "History" }), el("ul", { class: "hist-list" }, ...hist)) : null,
+    el("p", null, reset)));
 }
 
 /* ---------- welcome notice ---------- */
