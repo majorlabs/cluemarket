@@ -1217,3 +1217,42 @@ a.who:hover{border-color:var(--brand)}
 .calls-strip,.friends-strip{padding:16px}
 .calls-hero .landing-actions{display:flex;gap:8px;flex-wrap:wrap}
 #app>.seg{margin:14px 0}#app>h1+p.muted{margin:6px 0 0}
+
+/* ---------- phones: a calmer scale. Everything here applies only to narrow screens. ---------- */
+.send-card{padding:16px}
+@media(max-width:560px){
+  body{font-size:14px}
+  main{padding-top:12px}
+  /* a shorter top bar: logo, theme and sign-in on one row, search below, both tighter */
+  .top-row{padding:8px 14px;gap:8px}
+  .brand{font-size:20px;gap:7px}.brand img{width:26px;height:26px}
+  .search input{height:38px;font-size:14px}
+  #account-open,.top .btn{height:34px;font-size:13px}
+  /* headings */
+  h1,.ask-page>h1,.ask-hero h1,.ev-head h1,.pf-h1,.room-head h1,.calls-hero h1,.docs-page h1,#app>h1{font-size:23px;line-height:1.2;letter-spacing:-.025em}
+  .calls-hero h1{font-size:26px}
+  .calls-hero{gap:8px;margin:2px 0 12px}
+  h2,.panel-head h2,.practice-card h2,.send-card h2,.calls-strip h2,.room-chat h2{font-size:16px}
+  .calls-group{font-size:14px;margin:10px 0 0}
+  /* cards, buttons and fields */
+  .card{border-radius:14px}
+  .call-row{padding:12px;gap:8px}.call-btn{min-height:44px;font-size:15px;padding:0 14px;border-radius:12px}
+  .call-title{font-size:14.5px}.call-clock{font-size:14px}
+  .btn{height:36px;padding:0 14px;font-size:13.5px}.btn.small{height:32px;font-size:13px}
+  #app input[type=text],#app input[type=number],#app input[type=url],#app input[type=search],#app input[type=password],#app select,#room-dialog input,#room-dialog select{height:40px;min-height:40px;padding:0 12px;font-size:14.5px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink);width:100%}
+  #app textarea{font-size:14.5px;padding:10px 12px;border-radius:10px}
+  .send-card{padding:14px;gap:10px}.send-card .take-field span,.take-field span{font-size:13px}
+  .send-amt input{flex:1}.send-amt .btn{height:40px}
+  .seg button{padding:6px 12px;font-size:13px}
+  .pf-stat{padding:12px 14px}.pf-stat b{font-size:19px}.pf-stat.big b{font-size:28px}
+  .mcard h3,.mk-card h3{font-size:14.5px}
+  .opt .val{font-size:15px}
+  .stat b{font-size:15px}
+  .room-head p,.calls-hero p{font-size:14px}
+  .room-msgs{max-height:260px}
+  /* the bottom bar */
+  .main-nav{bottom:max(8px,env(safe-area-inset-bottom));width:calc(100% - 20px);padding:3px;border-radius:14px}
+  .main-nav a{font-size:12px;padding:8px 2px}
+  main{padding-bottom:84px}
+  dialog{padding:20px;border-radius:14px}dialog h2{font-size:18px}
+}
