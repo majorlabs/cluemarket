@@ -93,7 +93,7 @@ export async function worldRoute(req, res, url, { json, getBody }, env = process
   if (!url.pathname.startsWith('/api/world/')) return false;
   if (!env.WORLD_API_KEY) { json(res, 503, { error: 'Trading is not switched on yet.' }); return true; }
   const acc = access(req.headers);
-  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
   try {
     if (req.method === 'GET' && url.pathname === '/api/world/access') { json(res, 200, { allowed: acc.allowed, country: acc.country, reason: acc.reason }); return true; }
     if (req.method === 'GET' && url.pathname === '/api/world/solprice') {

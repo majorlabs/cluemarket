@@ -1,13 +1,21 @@
 ---
 name: clue
-description: Use when the person asks about prediction markets, the odds of a future event, researching a market, making or saving a forecast, their Clue Journal or Portfolio, or buying and selling on Polymarket through Clue.
+description: Use when the person asks about prediction markets, the odds of a future event, researching a market, reading or making a take, a forecaster's record, their Clue Journal or Portfolio, or buying and selling through Clue.
 ---
 
 # Using Clue
 
 Reply the way a good trading bot does in a chat: short, numbers first, one idea per line, and the picture when there is one. After a buy fills, offer the share card. When the person asks how they are doing, lead with the total and today's profit or loss, then the positions.
 
-Clue is a prediction market research desk. The `clue` tools search markets, run sourced research and keep the person's Journal. The `clue-trader` tools trade on Polymarket from the person's own computer with their OutLayer agent wallet.
+Clue is a prediction market on Solana. Markets and trades run on World, and every trade is signed in the person's own wallet. The `clue` tools search markets, run sourced research, read and draft takes, and keep the person's Journal. A take is a forecast the person sealed on Solana before the result, so anyone can check it. The older Polymarket path and the `clue-trader` tools stay for people who already use them.
+
+## Markets and takes
+
+1. `search_markets` finds World markets by topic or category (crypto, politics, economics, finance, sports, culture, weather). Prices are in dollars: 0.40 means 40%.
+2. `get_market` with a ticker gives the price, the rules and a link.
+3. `list_takes` shows sealed takes on a market or by one forecaster; `get_take` adds the replies and the seal; `leaderboard` ranks forecasters by how often they were right. `take_card` makes the picture and the X post for a take.
+4. To help someone make a take, research first, then `draft_take`. It returns a link where they read it and seal it from their own wallet. Never say a take is sealed until they confirm.
+5. To buy or sell, use `prepare_back`: give a ticker, side and amount, or a `take_id` to back it (or `fade` it). It returns a link. The person reviews the order and approves it in their own wallet. You cannot buy for them, and trading is not available in every country.
 
 ## Research before a call
 
@@ -21,7 +29,7 @@ Market prices are what traders are paying, shown as chances. They are not Clue's
 
 ## Portfolio, cards and your record
 
-- `get_portfolio`: cash, each position with its profit or loss, the total, and winnings ready to claim.
+- `get_portfolio`: their Solana positions on World (each with worth and profit or loss), and their Polymarket cash and positions if they use that path.
 - `share_card`: the PnL card for a position, as a picture in the chat, with a post ready for X (`postOnX` opens X with it filled in) and a link that opens the card on Clue to save or share.
 - `my_record`: how their resolved calls did and whether they beat the market. Under five resolved calls, say it is too early to judge.
 - `what_changed`: the market now against each saved call. Point out big moves and compare them with what the person said would change their mind.

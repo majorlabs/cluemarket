@@ -184,3 +184,11 @@ Clue is a prediction market first. Takes, the leaderboard and Follow are a layer
 - Sell is one `/order` call with the outcome token as input and USDC as output. World needs a bid on that side; the page says so when there is none.
 - Share cards for positions reuse the existing card. A take page has Share on X and Copy link.
 - Still to do: the Claude Code plugin and MCP tools reading and backing takes; a real signed order and sell from a funded wallet.
+
+## One product (Dec 6, later)
+
+- The Solana product is the product. The Polygon / Polymarket switch is gone from the board, market pages and Portfolio. The Polymarket pages still open by direct link (`#/board`, `#/portfolio/polymarket`) for people who already use them, and the code is listed as built before the hackathon.
+- Event images were blocked by the page's content security policy, which only allowed Polymarket's image host. World's image host is allowed now.
+- MCP and the Claude Code plugin are Solana-first: `search_markets` and `get_market` read World by default; new tools `list_takes`, `get_take`, `leaderboard`, `take_card`, `draft_take` and `prepare_back`. `get_portfolio` returns Solana positions. The assistant never buys or seals: it returns a link and the person approves in their own wallet.
+- Take cards: a take page has Make a card (image, X post, share sheet), Share on X and Copy link. The same card is available to assistants through `take_card`.
+- A link can prefill a market page (`?side=no&usd=10`) and the take composer (`?t=...&side=...&conf=...`).

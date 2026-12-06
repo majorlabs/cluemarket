@@ -131,7 +131,7 @@ Apps that cannot sign in this way can use a key instead: **Agents**, then **Adva
 
 ### The Clue plugin for Claude Code
 
-The plugin adds research, the Journal and trading to Claude Code in one install:
+The plugin adds research, takes, the leaderboard and the Journal to Claude Code in one install. Trades are never placed by the plugin: it prepares a link and you approve the order in your own wallet.
 
 ```bash
 export CLUE_KEY=clue_ak_...      # a key with Can trade ticked, from Agents
@@ -139,7 +139,7 @@ claude plugin marketplace add majorlabs/cluemarket
 claude plugin install clue@clue
 ```
 
-It brings the tools above, the commands `/clue:research`, `/clue:portfolio`, `/clue:trade`, `/clue:card`, `/clue:record` and `/clue:brief`, a skill that teaches the AI agent to research before a call and confirm every trade, and `clue-trader`, a small MCP server that runs on your computer and places orders.
+It brings the tools above, the commands `/clue:research`, `/clue:take`, `/clue:leaders`, `/clue:portfolio`, `/clue:trade`, `/clue:card`, `/clue:record` and `/clue:brief`, a skill that teaches the AI agent to research before a call and confirm every trade, and `clue-trader`, a small MCP server that runs on your computer and places orders.
 
 ### Agent wallet with an OutLayer agent wallet
 

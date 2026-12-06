@@ -1,6 +1,6 @@
 # Clue for Claude Code
 
-Research prediction markets, keep a forecast journal and trade on Polymarket from Claude Code.
+Research prediction markets on Solana, read and draft takes, and keep a forecast journal from Claude Code. Trades are approved in your own wallet.
 
 ## Install
 
