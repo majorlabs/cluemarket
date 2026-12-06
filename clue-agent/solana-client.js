@@ -23,6 +23,8 @@ const cleanComment = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0,
 const sha256hex = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
+const CASH = 'CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH';   // World's settlement token (Token-2022, 6 decimals). Winnings arrive in it.
 const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
 const SOL = 'So11111111111111111111111111111111111111112';
 const SOL_BUFFER = 1.01;
@@ -130,8 +132,10 @@ window.clueSolana = {
     const c = conn(), owner = new PublicKey(String(p.publicKey));
     // The USDC account sits at a fixed address, so a plain lookup works. The free RPC refuses searches by owner.
     const [ata] = PublicKey.findProgramAddressSync([owner.toBuffer(), new PublicKey(TOKEN_PROGRAM).toBuffer(), new PublicKey(USDC).toBuffer()], new PublicKey(ATA_PROGRAM));
-    const [lamports, usdc] = await Promise.all([c.getBalance(owner), c.getTokenAccountBalance(ata).then((r) => Number(r.value.uiAmount || 0), () => 0)]);
-    return { sol: lamports / 1e9, usdc };
+    const [cashAta] = PublicKey.findProgramAddressSync([owner.toBuffer(), new PublicKey(TOKEN_2022).toBuffer(), new PublicKey(CASH).toBuffer()], new PublicKey(ATA_PROGRAM));
+    const read = (a) => c.getTokenAccountBalance(a).then((r) => Number(r.value.uiAmount || 0), () => 0);
+    const [lamports, usdc, cash] = await Promise.all([c.getBalance(owner), read(ata), read(cashAta)]);
+    return { sol: lamports / 1e9, usdc, cash };
   },
   /** Sends SOL or USDC from the person's wallet to another address. The wallet signs it; nothing goes through a Clue server. */
   async send({ to, token, amount }) {
@@ -139,14 +143,14 @@ window.clueSolana = {
     if (!p || !p.publicKey) throw new Error('Sign in first.');
     const from = String(p.publicKey);
     const b = await this.balances();
-    const { units, decimals } = checkSend({ to, token, amount, from, balance: token === 'sol' ? b.sol : b.usdc });
-    if (token === 'usdc' && b.sol < SOL_RESERVE) throw new Error(`Sending USDC needs about ${SOL_RESERVE} SOL in the wallet for the network fee. Add a little SOL first.`);
+    const { units, decimals } = checkSend({ to, token, amount, from, balance: b[token] });
+    if (token !== 'sol' && b.sol < SOL_RESERVE) throw new Error(`Sending tokens needs about ${SOL_RESERVE} SOL in the wallet for the network fee. Add a little SOL first.`);
     const owner = new PublicKey(from), dest = new PublicKey(String(to).trim());
     const ixs = [];
     if (token === 'sol') {
       ixs.push(SystemProgram.transfer({ fromPubkey: owner, toPubkey: dest, lamports: units }));
     } else {
-      const mint = new PublicKey(USDC), tokenProg = new PublicKey(TOKEN_PROGRAM), ataProg = new PublicKey(ATA_PROGRAM);
+      const mint = new PublicKey(token === 'cash' ? CASH : USDC), tokenProg = new PublicKey(token === 'cash' ? TOKEN_2022 : TOKEN_PROGRAM), ataProg = new PublicKey(ATA_PROGRAM);
       const ata = (w) => PublicKey.findProgramAddressSync([w.toBuffer(), tokenProg.toBuffer(), mint.toBuffer()], ataProg)[0];
       const source = ata(owner), target = ata(dest);
       // Creates the receiver's USDC account if they do not have one yet (a no-op when they do). The sender pays its small deposit.
@@ -179,6 +183,7 @@ window.clueSolana = {
   /** The connected wallet's address, or null. Never opens a prompt. */
   address() { const p = provider(); return p && p.publicKey ? String(p.publicKey) : null; },
   /** Open positions on World for a wallet. */
+  async history(address) { return (await own(`/api/world/activity?wallet=${encodeURIComponent(address)}`)).activity; },
   async positions(address) { return (await own(`/api/world/positions?wallet=${encodeURIComponent(address)}`)).positions; },
   /** Sell outcome tokens back for USDC. World needs a buyer on the other side; if there is none it says so. */
   async worldSell({ position, shares }) {

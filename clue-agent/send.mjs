@@ -4,6 +4,7 @@
 export const TOKENS = {
   sol: { label: 'SOL', decimals: 9 },
   usdc: { label: 'USDC', decimals: 6 },
+  cash: { label: 'CASH', decimals: 6 },   // World's settlement token. Winning positions pay out in it.
 };
 // Left in the wallet when someone sends "all" SOL, so the fee (and the new token account for the receiver) can still be paid.
 export const SOL_RESERVE = 0.003;
@@ -49,7 +50,7 @@ export function transferCheckedData(units, decimals) {
  */
 export function checkSend({ to, token, amount, from, balance }) {
   const tk = TOKENS[token];
-  if (!tk) throw new Error('Choose USDC or SOL.');
+  if (!tk) throw new Error('Choose USDC, CASH or SOL.');
   if (!isAddress(to)) throw new Error('That is not a Solana address. Check it and try again.');
   if (from && String(to).trim() === String(from)) throw new Error('That is your own wallet address.');
   const units = toBaseUnits(amount, tk.decimals);
