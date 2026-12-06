@@ -1,0 +1,119 @@
+// World Prediction Markets (docs.world.xyz) for Clue. The API key lives on the server only.
+// The server never signs and never holds a wallet: it asks World for an unsigned order, the person signs it in their own
+// wallet, and the server relays the signed transaction to World's Lander. Country rules from World's Restricted Countries
+// page are enforced on the two trading routes.
+
+export const WORLD = { order: 'https://quote-api.world.xyz', meta: 'https://api.world.xyz', lander: 'https://lander.world.xyz' };
+export const CASH_MINT = 'CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH';
+export const SOL_MINT = 'So11111111111111111111111111111111111111112';
+export const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+
+/** ISO codes for World's restricted list (read from docs.world.xyz/countries on Dec 6, 2026). */
+export const RESTRICTED = new Set(['US', 'UM', 'AU', 'BY', 'BE', 'BI', 'CF', 'CU', 'CD', 'ET', 'FR', 'DE', 'IR', 'IQ', 'IT', 'JP', 'LB', 'LY', 'MM', 'NL', 'NI', 'KP', 'PL', 'RU', 'SG', 'SO', 'SS', 'SD', 'SY', 'TW', 'TH', 'GB', 'VE', 'YE', 'ZW']);
+
+const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const TICKER = /^[A-Z0-9][A-Z0-9-]{2,80}$/;
+
+/** Who may trade. The country comes from the host's own header, and an unknown country is treated as blocked. */
+export function access(headers) {
+  const c = String((headers && (headers['x-vercel-ip-country'] || headers['cf-ipcountry'])) || '').toUpperCase();
+  if (!/^[A-Z]{2}$/.test(c) || c === 'XX' || c === 'T1') return { allowed: false, country: null, reason: 'unknown' };
+  return RESTRICTED.has(c) ? { allowed: false, country: c, reason: 'restricted' } : { allowed: true, country: c, reason: null };
+}
+
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+const px = (v) => { const n = num(v); return n !== null && n > 0 && n < 1 ? n : null; };
+
+/** One market in the shape the page uses. Prices are dollars (0 to 1) to buy each side. */
+export function normalizeMarket(m, event) {
+  const acct = Object.values(m.accounts || {}).find((a) => a && a.yesMint) || {};
+  return {
+    ticker: m.ticker, eventTicker: m.eventTicker, title: m.title || '', eventTitle: (event && event.title) || '', status: m.status,
+    yes: px(m.yesAsk), no: px(m.noAsk), yesMint: acct.yesMint || null, noMint: acct.noMint || null,
+    closeTime: num(m.closeTime), volume: num(m.volume) || 0, rules: m.rulesPrimary && m.rulesPrimary.template ? fillRules(m.rulesPrimary) : '',
+  };
+}
+function fillRules(r) { return String(r.template).replace(/\{(\w+)\}/g, (_, k) => (r.tokens && r.tokens[k] ? String(r.tokens[k].value) : '')); }
+
+export function normalizeEvent(e) {
+  return { ticker: e.ticker, title: e.title, subtitle: e.subtitle || '', image: e.imageUrl || null, category: e.category || '', volume: num(e.volume) || 0, markets: (e.markets || []).map((m) => normalizeMarket(m, e)).filter((m) => m.status === 'active' && m.yes && m.no && m.yesMint) };
+}
+
+/** The query string for GET /order. Only known fields pass through; the fee is added from the server's own settings. */
+export function orderQuery(q, env = process.env) {
+  const get = (k) => (q.get ? q.get(k) : q[k]);
+  const input = get('inputMint'), output = get('outputMint'), amount = String(get('amount') || ''), user = get('userPublicKey');
+  if (!MINT.test(input || '') || !MINT.test(output || '') || !MINT.test(user || '')) throw new Error('That order is not valid.');
+  if (!/^[1-9]\d{0,18}$/.test(amount)) throw new Error('That amount is not valid.');
+  const p = new URLSearchParams({ inputMint: input, outputMint: output, amount, userPublicKey: user, transactionVersion: 'v0', dynamicComputeUnitLimit: 'true' });
+  const scale = Number(env.WORLD_FEE_SCALE), acct = env.WORLD_FEE_ACCOUNT;
+  if (scale > 0 && scale <= 999 && MINT.test(acct || '')) { p.set('platformFeeScale', String(Math.round(scale))); p.set('feeAccount', acct); }
+  return p;
+}
+
+const hits = new Map();
+/** At most `max` trade calls per address per minute. */
+export function allow(key, max = 30, now = Date.now()) {
+  const h = (hits.get(key) || []).filter((t) => now - t < 60000);
+  if (h.length >= max) { hits.set(key, h); return false; }
+  h.push(now); hits.set(key, h);
+  if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < 60000)) hits.delete(k);
+  return true;
+}
+
+const cache = new Map();
+async function meta(path, env, ttl = 15000) {
+  const hit = cache.get(path);
+  if (hit && Date.now() - hit.t < ttl) return hit.v;
+  const r = await fetch(WORLD.meta + path, { headers: { 'x-api-key': env.WORLD_API_KEY }, signal: AbortSignal.timeout(12000) });
+  const v = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error('World could not load that.'); e.status = r.status === 404 ? 404 : 502; throw e; }
+  cache.set(path, { t: Date.now(), v });
+  return v;
+}
+
+/** Handles /api/world/*. Returns true when it answered. */
+export async function worldRoute(req, res, url, { json, getBody }, env = process.env) {
+  if (!url.pathname.startsWith('/api/world/')) return false;
+  if (!env.WORLD_API_KEY) { json(res, 503, { error: 'Trading is not switched on yet.' }); return true; }
+  const acc = access(req.headers);
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  try {
+    if (req.method === 'GET' && url.pathname === '/api/world/access') { json(res, 200, { allowed: acc.allowed, country: acc.country, reason: acc.reason }); return true; }
+    if (req.method === 'GET' && url.pathname === '/api/world/events') {
+      const p = new URLSearchParams({ limit: '40', withNestedMarkets: 'true', status: 'active' });
+      const cat = url.searchParams.get('category') || '';
+      if (/^[a-z-]{1,30}$/.test(cat)) p.set('category', cat);
+      const d = await meta(`/api/v1/events?${p}`, env);
+      let events = (d.events || []).map(normalizeEvent).filter((e) => e.markets.length);
+      const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 100);
+      if (q) events = events.filter((e) => `${e.title} ${e.subtitle} ${e.markets.map((m) => m.title).join(' ')}`.toLowerCase().includes(q));
+      json(res, 200, { events }); return true;
+    }
+    const m = url.pathname.match(/^\/api\/world\/market\/([A-Za-z0-9-]+)$/);
+    if (req.method === 'GET' && m) {
+      const t = m[1].toUpperCase();
+      if (!TICKER.test(t)) { json(res, 400, { error: 'Unknown market.' }); return true; }
+      const d = await meta(`/api/v1/market/${encodeURIComponent(t)}`, env, 5000);
+      json(res, 200, { market: normalizeMarket(d, null) }); return true;
+    }
+    if (url.pathname === '/api/world/order' || url.pathname === '/api/world/send') {
+      if (!acc.allowed) { json(res, 403, { error: acc.reason === 'unknown' ? 'We could not confirm your country, so trading is off for this request.' : 'Trading is not available in your country.', code: 'region' }); return true; }
+      if (!allow(ip || 'x')) { json(res, 429, { error: 'Too many requests. Try again in a minute.' }); return true; }
+      if (req.method === 'GET' && url.pathname === '/api/world/order') {
+        const r = await fetch(`${WORLD.order}/order?${orderQuery(url.searchParams, env)}`, { headers: { 'x-api-key': env.WORLD_API_KEY }, signal: AbortSignal.timeout(15000) });
+        const body = await r.json().catch(() => ({}));
+        json(res, r.ok ? 200 : r.status >= 500 ? 502 : 400, r.ok ? body : { error: body.message || body.error || 'World could not build that order.' }); return true;
+      }
+      if (req.method === 'POST' && url.pathname === '/api/world/send') {
+        const b = await getBody(req);
+        if (typeof b.transaction !== 'string' || !/^[A-Za-z0-9+/=]{100,3000}$/.test(b.transaction)) { json(res, 400, { error: 'That transaction is not valid.' }); return true; }
+        const r = await fetch(WORLD.lander, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': env.WORLD_API_KEY }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'sendTransaction', params: [b.transaction, { encoding: 'base64', skipPreflight: true }] }), signal: AbortSignal.timeout(15000) });
+        const out = await r.json().catch(() => ({}));
+        if (out.error || !out.result) { json(res, 502, { error: (out.error && out.error.message) || 'The network did not accept the order.' }); return true; }
+        json(res, 200, { signature: out.result }); return true;
+      }
+    }
+  } catch (e) { json(res, e.status || 400, { error: e.status ? e.message : e.message || 'Something went wrong.' }); return true; }
+  json(res, 404, { error: 'Not found' }); return true;
+}

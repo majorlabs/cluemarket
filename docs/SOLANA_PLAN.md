@@ -106,8 +106,8 @@ The leaderboard idea needed one verified human per ranked account. World ID woul
 | Take record, hash, seal text (`clue-agent/solana-take.mjs`) | **Verified** by unit tests |
 | Jupiter order helpers in the same file | Verified by unit tests, venue parked |
 | Wallet client: Solflare connect, seal memo, Jupiter order (`clue-agent/solana-client.js`) | Built. Tested in a browser with Jupiter and the wallet mocked. **Not tested with a real wallet** |
-| Take composer (`#/take`, "Make a take" on each market) | Built and browser-tested with mocks, PR 99. Currently reads Jupiter prices, to be pointed at World |
-| World order path (`/api/order`, `/api/send`, country check) | **Not started.** Waiting on the geo-blocking decision |
+| Takes list and composer (`#/takes`, `#/take?m=<ticker>`) | Built on World's live markets. Browser-tested against the real World API with the wallet mocked, for an allowed and a blocked country |
+| World server routes (`/api/world/events`, `market`, `order`, `send`, `access`) with the country check (`clue-agent/world.mjs`) | **Built and tested** (7 unit tests, full suite passes). A real unsigned $5 order was built from World's API (USDC to YES tokens). Not signed or sent |
 | Real seal on mainnet | **Not done.** Needs a Solflare wallet with a little SOL |
 | Real order | **Not done.** Needs a funded wallet and the owner's approval |
 | Take page and share link | Not started. Needs server storage |
@@ -118,7 +118,7 @@ The leaderboard idea needed one verified human per ranked account. World ID woul
 
 ## Open items
 
-1. **Owner decision:** build on World with its geo-blocking obligation, or stay on Jupiter.
+1. **Decided Dec 6:** build on World with its country check. The list was re-read from docs.world.xyz/countries and matches.
 2. Sign in on the live site and run one research question. Report what happens. Not tested yet.
 3. Add the site origin to Privy's allowed origins if sign-in is refused.
 4. A small funded Solflare wallet for the first real seal and the first order.
@@ -129,7 +129,7 @@ The leaderboard idea needed one verified human per ranked account. World ID woul
 
 1. Server back up on the main site. Done.
 2. Take composer. Built, PR 99.
-3. World path: market list and prices from World, `/api/order` and `/api/send` with the country check, composer pointed at World.
+3. World path: markets, order and send routes, country check, composer. **Built.** Waiting on a real signed order from a funded wallet.
 4. Take page and share link (needs the takes table in Neon).
 5. Thread, leaderboard, baskets, builder fee.
 6. Video, README "What's new", submission after the owner confirms.
@@ -147,3 +147,12 @@ Built during the hackathon: sealed takes on Solana, trading on World's Solana ma
 - Keys never go in the repo. They live in the Vercel project settings.
 - We follow World's country rules as written. We do not route around them.
 - Nothing is posted publicly or spent without a yes.
+
+## Hackathon rules (read from hackathons.solana.com, Dec 6)
+
+- Individuals and teams, one submission per team. Closes Tue Dec 8, 4:00pm ET. Judging through Dec 15.
+- New projects and new features on existing projects are both welcome, but **only work built during the hackathon is judged**. The description must say what was added during it. Open-source parts are fine if declared.
+- Submit with at least one link: GitHub, live demo or video. Edits allowed until close.
+- Judges look for: a real user and problem, a working end-to-end demo, a reason it belongs on Solana, quality of execution.
+- The page lists no country restrictions on who may enter, and bans nothing in particular. Payout terms are not on the page. **To check before submitting:** whether the Solana Foundation sets its own eligibility or payout rules by country.
+- Not a rule, but a risk: World's trading is blocked in the US and the countries above. A US entrant can still enter, and the product still works for sealed takes there.

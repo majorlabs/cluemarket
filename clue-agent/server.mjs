@@ -24,6 +24,7 @@ import {journalFor,marketFacts,watchFor,marketRecord} from './journal.mjs';
 import {reserve,settle,release,allowance} from './aispend.mjs';
 import {fundingQuote,SOURCES,DEST} from './fund.mjs';
 import {builderHeaders,checkSignRequest} from './pm-sign.mjs';
+import {worldRoute} from './world.mjs';
 await initWalletAuth();
 
 const port = Number(process.env.PORT || 3000);
@@ -352,6 +353,7 @@ const handler=async(req,res)=>{ try {
   if(req.method==='DELETE' && match){const result=await store.run('DELETE FROM research_threads WHERE id=? AND user_id=?',match[1],owner);return result.changes?json(res,200,{deleted:true}):json(res,404,{error:'Research thread not found.'});}
   return json(res,404,{error:'Not found'});
  }
+ if(url.pathname.startsWith('/api/world/')&&await worldRoute(req,res,url,{json,getBody}))return;
  if(req.method==='GET' && url.pathname==='/api/events') {
   const q=(url.searchParams.get('q')||'').trim(), tag=(url.searchParams.get('tag')||'').trim();
   if(q.length>200||!/^[a-z0-9-]*$/.test(tag)) return json(res,400,{error:'Invalid search.'});
