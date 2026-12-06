@@ -73,17 +73,18 @@ export function standing(rec, result) {
   return { status: 'resolved', right, returnPct: right ? Math.round((100 / rec.priceCents - 1) * 100) : -100, brier: Math.round(Math.pow(rec.confidence / 100 - (right ? 1 : 0), 2) * 1000) / 1000 };
 }
 
-/** One row per wallet: how many calls, how many resolved, hit rate, and how well calibrated. */
+/** One row per wallet: how many calls, how many resolved, hit rate, current streak, and how well calibrated. Rows carry `at` (when the take was made) so the streak follows the order they were made. */
 export function rank(rows) {
   const by = new Map();
   for (const r of rows) {
-    const o = by.get(r.owner) || { owner: r.owner, takes: 0, resolved: 0, right: 0, brier: 0 };
+    const o = by.get(r.owner) || { owner: r.owner, takes: 0, resolved: 0, right: 0, brier: 0, done: [] };
     o.takes++;
-    if (r.standing.status === 'resolved') { o.resolved++; if (r.standing.right) o.right++; o.brier += r.standing.brier; }
+    if (r.standing.status === 'resolved') { o.resolved++; if (r.standing.right) o.right++; o.brier += r.standing.brier; o.done.push({ at: r.at || '', right: r.standing.right }); }
     by.set(r.owner, o);
   }
-  return [...by.values()].map((o) => ({ owner: o.owner, takes: o.takes, resolved: o.resolved, right: o.right, hitRate: o.resolved ? Math.round((o.right / o.resolved) * 100) : null, brier: o.resolved ? Math.round((o.brier / o.resolved) * 1000) / 1000 : null }))
-    .sort((a, b) => (b.resolved > 0) - (a.resolved > 0) || (b.hitRate ?? -1) - (a.hitRate ?? -1) || b.resolved - a.resolved || b.takes - a.takes);
+  const streakOf = (done) => { let n = 0; for (const d of [...done].sort((x, y) => String(x.at).localeCompare(String(y.at))).reverse()) { if (!d.right) break; n++; } return n; };
+  return [...by.values()].map((o) => ({ owner: o.owner, takes: o.takes, resolved: o.resolved, right: o.right, streak: streakOf(o.done), hitRate: o.resolved ? Math.round((o.right / o.resolved) * 100) : null, brier: o.resolved ? Math.round((o.brier / o.resolved) * 1000) / 1000 : null }))
+    .sort((x, y) => (y.resolved > 0) - (x.resolved > 0) || (y.hitRate ?? -1) - (x.hitRate ?? -1) || y.resolved - x.resolved || y.takes - x.takes);
 }
 
 let ready;
@@ -152,9 +153,10 @@ export async function takesRoute(req, res, url, { json, getBody, store, market }
       return json(res, 200, { takes: items }), true;
     }
     if (req.method === 'GET' && path === '/api/leaderboard') {
-      const rows = (await store.all('SELECT * FROM takes ORDER BY created_at DESC LIMIT 2000')).map(view);
+      const day = url.searchParams.get('period') === 'day';
+      const rows = (day ? await store.all('SELECT * FROM takes WHERE created_at >= ? ORDER BY created_at DESC LIMIT 2000', new Date(Date.now() - 86400000).toISOString()) : await store.all('SELECT * FROM takes ORDER BY created_at DESC LIMIT 2000')).map(view);
       const cache = new Map(); const out = [];
-      for (const t of rows) { if (!cache.has(t.record.marketId)) cache.set(t.record.marketId, await resultOf(t.record.marketId)); const m = cache.get(t.record.marketId); out.push({ owner: t.record.owner, standing: standing(t.record, m && m.result) }); }
+      for (const t of rows) { if (!cache.has(t.record.marketId)) cache.set(t.record.marketId, await resultOf(t.record.marketId)); const m = cache.get(t.record.marketId); out.push({ owner: t.record.owner, at: t.createdAt, standing: standing(t.record, m && m.result) }); }
       return json(res, 200, { leaders: rank(out).slice(0, 50) }), true;
     }
   } catch (e) { json(res, e.status || 400, { error: e.message || 'Something went wrong.' }); return true; }

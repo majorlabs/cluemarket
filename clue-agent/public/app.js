@@ -297,6 +297,7 @@ async function route() {
   if (parts[0] === "connect") { setNav(""); return connectView(parts[1] || ""); }
   if (parts[0] === "docs") { setNav(""); return docsView(parts[1]); }
   if (parts[0] === "practice") { setNav(""); return practiceView(stale); }
+  if (!parts.length || parts[0] === "calls") { setNav("calls"); return callsView(stale); }
   if (parts[0] === "portfolio") { setNav("portfolio"); return worldPortfolioView(stale); }
   if (parts[0] === "m" && parts[1]) { setNav("markets"); return marketPageView(decodeURIComponent(parts[1]), stale, qs); }
   if (parts[0] === "markets") { setNav("markets"); return marketsView(qs, stale); }
@@ -348,9 +349,10 @@ function takeCard(t) {
 }
 
 function leaderRows(leaders) {
-  if (!leaders.length) return el("p", { class: "muted", text: "No takes yet. The first sealed take starts the board." });
+  if (!leaders.length) return el("p", { class: "muted", text: "No calls yet. The first sealed call starts the board." });
   return el("ol", { class: "leaders" }, ...leaders.map((l, i) => el("li", null,
     el("span", { class: "rk", text: String(i + 1) }), el("a", { class: "who", href: `#/f/${l.owner}`, text: shortAddr(l.owner) }),
+    l.streak >= 2 ? el("span", { class: "pill won", title: "Right calls in a row", text: `${l.streak} in a row` }) : null,
     el("span", { class: "lead-stat" }, el("b", { text: l.hitRate === null ? "—" : `${l.hitRate}%` }), el("small", { class: "muted", text: l.resolved ? `${l.right} of ${l.resolved} called` : `${l.takes} open` })))));
 }
 
@@ -384,11 +386,12 @@ async function homeView(stale) {
   board.replaceChildren(l.status === "fulfilled" ? leaderRows(l.value.leaders.slice(0, 8)) : el("p", { class: "muted", text: "The leaderboard is unavailable right now." }), el("a", { class: "small", href: "#/leaders", text: "Full leaderboard →" }));
 }
 
-async function leadersView(stale) {
+async function leadersView(stale, period = "day") {
   document.title = "Leaderboard — Clue";
   const box = el("div", { class: "card side-card" }, el("p", { class: "loading", role: "status", text: "Loading…" }));
-  app.replaceChildren(el("h1", { text: "Leaderboard" }), el("p", { class: "muted", text: "Ranked by how often a wallet’s sealed takes came true, once the markets resolve. Everyone on it proved their wallet by sealing on Solana." }), box);
-  try { const d = await api("/api/leaderboard"); if (!stale()) box.replaceChildren(leaderRows(d.leaders)); }
+  const tabs = el("div", { class: "seg", role: "group", "aria-label": "Period" }, ...[["day", "Today"], ["all", "All time"]].map(([k, t]) => el("button", { type: "button", "aria-pressed": String(period === k), text: t, onclick: () => leadersView(stale, k) })));
+  app.replaceChildren(el("h1", { text: "Leaderboard" }), el("p", { class: "muted", text: "Ranked by how often a wallet’s sealed calls came true, once the markets end. Every call on it was sealed on Solana before the result, so nobody can fake a record." }), tabs, box);
+  try { const d = await api(`/api/leaderboard${period === "day" ? "?period=day" : ""}`); if (!stale()) box.replaceChildren(leaderRows(d.leaders)); }
   catch (e) { if (!stale()) box.replaceChildren(errBox("Couldn’t load the leaderboard", e.message, route)); }
 }
 
@@ -524,7 +527,7 @@ function marketBookCard(m) {
 
 async function marketPageView(ticker, stale, qs = new URLSearchParams()) {
   app.replaceChildren(el("p", { class: "loading", role: "status", text: "Loading…" }));
-  const S = window.clueSolana, crumb = el("a", { class: "crumb", href: "#/", text: "← Markets" });
+  const S = window.clueSolana, crumb = el("a", { class: "crumb", href: "#/markets", text: "← Markets" });
   let m;
   try { m = await S.worldMarket(ticker); if (!m) throw new Error("This market was not found."); }
   catch (e) { if (!stale()) app.replaceChildren(crumb, errBox("Couldn’t load this market", e.message, route)); return; }
@@ -1459,6 +1462,124 @@ async function sharedView(shareId) {
       el("div", { class: "card pad", style: "margin-top:20px" }, el("span", { class: "label", style: "color:var(--brand-text);font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase", text: "Sources" }), sourceChips(d.snapshot.sources || []), text),
       el("p", { class: "note", text: "Shared by its author. Their private forecasts stay private." })));
   } catch (e) { app.replaceChildren(errBox("Shared research unavailable", e.message)); }
+}
+
+/* ---------- calls: pick a side before the clock runs out ---------- */
+// The front page. Markets that end soon, one tap to call a side. A call is a take, sealed on Solana, then scored the moment the market ends.
+const SURE = [["Hunch", 55], ["Fairly sure", 70], ["Very sure", 85]];
+const CALL_LABEL = (m, side) => (m.updown ? (side === "yes" ? "Up" : "Down") : side === "yes" ? "Yes" : "No");
+const clock = (secs) => {
+  if (secs <= 0) return "Ended";
+  const h = Math.floor(secs / 3600), mm = Math.floor((secs % 3600) / 60), ss = Math.floor(secs % 60);
+  return h ? `${h}h ${String(mm).padStart(2, "0")}m` : `${mm}:${String(ss).padStart(2, "0")}`;
+};
+const CALL_LOCK = 45;   // seconds before the end when a call can no longer be sealed in time
+
+async function callsView(stale) {
+  const S = window.clueSolana;
+  const st = { cat: "", sure: 70, markets: [], skew: 0, mine: new Map(), errs: new Map(), busy: new Set(), addr: null, takes: null };
+  const strip = el("section", { class: "card calls-strip" });
+  const filters = el("div", { class: "calls-filters" });
+  const list = el("div", { class: "calls-list" }, el("p", { class: "loading", role: "status", text: "Finding markets that end soon…" }));
+  const left = (m) => m.closeTime - (Date.now() / 1000 + st.skew);
+
+  const drawStrip = () => {
+    if (!st.addr) {
+      strip.replaceChildren(el("h2", { text: "Your record" }), el("p", { class: "muted", text: "Sign in and every call you make is kept as a record that cannot be edited later." }),
+        el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: () => S.connect().then((a) => { st.addr = a; loadMine(); draw(); }).catch(() => {}) }));
+      return;
+    }
+    const ts = st.takes || [];
+    const done = ts.filter((t) => t.standing.status === "resolved"), right = done.filter((t) => t.standing.right).length;
+    let streak = 0; for (const t of done) { if (!t.standing.right) break; streak++; }   // takes come newest first
+    const chip = (t) => t.standing.status !== "resolved" ? ["Open", "open"] : t.standing.right ? ["Called it", "won"] : ["Missed", "lost"];
+    strip.replaceChildren(el("h2", { text: "Your record" }),
+      el("div", { class: "calls-stats" },
+        el("div", null, el("b", { class: "num", text: String(streak) }), el("small", { class: "muted", text: "in a row" })),
+        el("div", null, el("b", { class: "num", text: done.length ? `${Math.round((right / done.length) * 100)}%` : "—" }), el("small", { class: "muted", text: done.length ? `${right} of ${done.length} right` : "no results yet" })),
+        el("div", null, el("b", { class: "num", text: String(ts.length - done.length) }), el("small", { class: "muted", text: "waiting" }))),
+      ts.length ? el("ul", { class: "calls-recent" }, ...ts.slice(0, 5).map((t) => { const [word, tone] = chip(t); return el("li", null, el("span", { class: `pill ${tone}`, text: word }), el("a", { href: `#/t/${t.id}`, text: `${t.record.side === "yes" ? "Yes" : "No"} · ${(t.market && t.market.title) || t.record.marketId}` })); })) : el("p", { class: "muted small", text: "No calls yet. Pick a side below." }),
+      el("a", { class: "small", href: `#/f/${st.addr}`, text: "See my full record" }));
+  };
+
+  const drawFilters = () => {
+    const cats = ["", ...new Set(st.markets.map((m) => m.category).filter(Boolean))];
+    filters.replaceChildren(
+      el("div", { class: "seg", role: "group", "aria-label": "How sure are you" }, ...SURE.map(([t, v]) => el("button", { type: "button", "aria-pressed": String(st.sure === v), text: t, onclick: () => { st.sure = v; drawFilters(); } }))),
+      cats.length > 2 ? el("div", { class: "seg", role: "group", "aria-label": "Category" }, ...cats.map((c) => el("button", { type: "button", "aria-pressed": String(st.cat === c), text: c ? c[0].toUpperCase() + c.slice(1) : "All", onclick: () => { st.cat = c; drawFilters(); draw(); } }))) : null);
+  };
+
+  const row = (m) => {
+    const mine = st.mine.get(m.ticker), err = st.errs.get(m.ticker), busy = st.busy.has(m.ticker);
+    const btn = (side) => el("button", { class: `call-btn ${side}`, type: "button", "data-lock": "1", disabled: busy || !!mine || left(m) < CALL_LOCK, onclick: () => callIt(m, side) },
+      el("b", { text: CALL_LABEL(m, side) }), el("span", { text: cents(m[side]) }));
+    return el("div", { class: "card call-row", "data-t": m.ticker },
+      el("div", { class: "call-head" }, el("a", { class: "call-title", href: `#/m/${encodeURIComponent(m.ticker)}`, text: m.updown ? m.title : `${m.eventTitle ? m.eventTitle + ": " : ""}${m.title}` }), el("span", { class: "call-clock", "data-close": String(m.closeTime), text: clock(left(m)) })),
+      mine ? el("div", { class: "call-done" }, el("b", { text: `Sealed: ${CALL_LABEL(m, mine.side)}` }), el("a", { href: `#/t/${mine.id}`, text: "Your call" }), el("a", { href: solscanTx(mine.sig), target: "_blank", rel: "noopener noreferrer", text: "On Solana ↗" }))
+        : el("div", { class: "call-btns" }, btn("yes"), btn("no")),
+      busy ? el("p", { class: "muted small", role: "status", text: "Sealing your call on Solana…" }) : null,
+      err ? el("p", { class: "take-status bad", role: "alert", text: err }) : null);
+  };
+
+  const GROUPS = [["Ends in the next 15 minutes", 900], ["Within the hour", 3600], ["Later today", Infinity]];
+  function draw() {
+    const rows = st.markets.filter((m) => (!st.cat || m.category === st.cat) && left(m) > 0);
+    if (!rows.length) { list.replaceChildren(el("div", { class: "card empty" }, el("h2", { text: "Nothing ends soon right now" }), el("p", { class: "muted", text: "New markets open every few minutes. Check back, or browse all markets." }), el("a", { class: "btn", href: "#/markets", text: "Browse markets" }))); return; }
+    const parts = [];
+    GROUPS.reduce((lo, [label, hi]) => { const g = rows.filter((m) => left(m) > lo && left(m) <= hi); if (g.length) parts.push(el("h2", { class: "calls-group", text: label }), ...g.map(row)); return hi; }, 0);
+    list.replaceChildren(...parts);
+  }
+
+  async function callIt(m, side) {
+    if (st.busy.has(m.ticker)) return;
+    st.busy.add(m.ticker); st.errs.delete(m.ticker); draw();
+    try {
+      st.addr = await S.connect();
+      const b = await S.balances().catch(() => null);
+      if (b && b.sol < 0.00002) throw new Error("Sealing costs a fraction of a cent in SOL, and your wallet has none yet. Add about 0.01 SOL (your address is in Portfolio) and try again.");
+      if (left(m) < CALL_LOCK) throw new Error("This market is about to end. Pick another.");
+      const sealed = await S.seal({ text: `Called ${CALL_LABEL(m, side)} on: ${m.title}`, confidence: st.sure, marketId: m.ticker, side, priceCents: Math.round(m[side] * 100), owner: st.addr, sources: [] });
+      const saved = await S.saveTake({ record: sealed.record, signature: sealed.signature });
+      st.mine.set(m.ticker, { side, id: saved.id, sig: sealed.signature });
+      loadMine();
+    } catch (e) { st.errs.set(m.ticker, mkErr(e)); }
+    st.busy.delete(m.ticker); drawStrip(); draw();
+  }
+
+  async function loadMine() {
+    if (!st.addr) return;
+    try { const d = await api(`/api/takes?owner=${encodeURIComponent(st.addr)}`); st.takes = d.takes; if (!stale()) drawStrip(); } catch { /* the record is a convenience here */ }
+  }
+  async function loadMarkets() {
+    try {
+      const d = await api("/api/world/ending");
+      if (stale()) return;
+      st.skew = d.now - Date.now() / 1000; st.markets = d.markets;
+      drawFilters(); draw();
+    } catch (e) { if (!stale() && !st.markets.length) list.replaceChildren(errBox("Couldn’t load markets", e.message, route)); }
+  }
+
+  app.replaceChildren(
+    el("div", { class: "calls-hero" },
+      el("p", { class: "eyebrow", text: "Call it. Prove it." }),
+      el("h1", { text: "Call the next move." }),
+      el("p", { class: "muted", text: "Pick a side before the clock runs out. Your call is sealed on Solana, scored the moment the market ends, and added to a record nobody can edit." }),
+      el("div", { class: "landing-actions" }, el("a", { class: "btn", href: "#/practice", text: "Try with practice money" }), el("a", { class: "btn", href: "#/leaders", text: "Today’s leaderboard" }))),
+    strip, filters, list);
+  drawStrip(); drawFilters();
+  loadMarkets();
+  solAddress(user ? 12000 : 0).then((a) => { if (a && !stale()) { st.addr = a; drawStrip(); loadMine(); } }).catch(() => {});
+  // The clocks tick every second; the list refreshes every 20 seconds. Both stop when the person leaves the page.
+  const tick = setInterval(() => {
+    if (stale()) { clearInterval(tick); clearInterval(refresh); return; }
+    let lock = false;
+    for (const n of list.querySelectorAll("[data-close]")) {
+      const s = Number(n.dataset.close) - (Date.now() / 1000 + st.skew); n.textContent = clock(s); if (s <= 0) lock = true;
+      if (s < CALL_LOCK) n.closest(".call-row")?.querySelectorAll(".call-btn").forEach((b) => { b.disabled = true; });
+    }
+    if (lock) draw();
+  }, 1000);
+  const refresh = setInterval(() => { if (!stale() && document.visibilityState === "visible" && !st.busy.size) { loadMarkets(); loadMine(); } }, 20000);
 }
 
 /* ---------- practice mode ---------- */
