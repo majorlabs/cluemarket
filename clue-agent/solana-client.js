@@ -237,5 +237,13 @@ window.clueSolana = {
     const sig = out && out.signature ? out.signature : out;
     return own(`/api/takes/${encodeURIComponent(takeId)}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: clean, owner: String(p.publicKey), signature: b58(sig) }) });
   },
+  /** Signs a short message with the connected wallet and returns the wallet and signature. Used to link a wallet to a room. */
+  async signText(text) {
+    const p = provider();
+    if (!p) throw new Error('Sign in to continue.');
+    if (!p.publicKey) await p.connect();
+    const out = await p.signMessage(new TextEncoder().encode(text), 'utf8');
+    return { wallet: String(p.publicKey), signature: b58(out && out.signature ? out.signature : out) };
+  },
   async orderStatus(orderPubkey) { return jup(`/orders/status/${encodeURIComponent(orderPubkey)}`); },
 };

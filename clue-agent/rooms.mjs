@@ -1,8 +1,11 @@
 // Rooms: a link you send to friends. A room holds one or more markets, the people who joined, their calls and a chat.
 // A duel is a room with one market and two people. A game night is a room with every market of one match. An open room is a chat
-// around a topic or an X post. Calls here are free: they need a name, not a wallet or any money, so anyone can play from anywhere.
+// around a topic or an X post. Anyone can call free with just a name, from anywhere. People with a wallet can also put real money on a
+// market from inside the room: the trade is made on World from their own wallet, and the room only counts it after reading the
+// transaction off Solana and checking it was this wallet buying this side of this market.
 import { createHash, randomBytes } from 'node:crypto';
-import { allow } from './world.mjs';
+import { allow, USDC_MINT } from './world.mjs';
+import { verifyWalletSignature } from './takes.mjs';
 
 export const LIMITS = { members: 50, markets: 12, messages: 500, title: 80, name: 24, text: 400 };
 const TICKER = /^[A-Z0-9-]{3,80}$/;
@@ -29,13 +32,40 @@ export function canCall(m, now = Date.now() / 1000, lead = 30) {
 
 /** Scores: a call is right when its side matches the result. Ranked by right calls, then fewest wrong, then name. */
 export function scoreRoom(members, calls, markets) {
-  const rows = new Map(members.map((m) => [m.key, { key: m.key, name: m.name, right: 0, wrong: 0, open: 0 }]));
+  const rows = new Map(members.map((m) => [m.key, { key: m.key, name: m.name, right: 0, wrong: 0, open: 0, staked: 0, pnl: 0 }]));
   for (const c of calls) {
     const r = rows.get(c.key); if (!r) continue;
-    const res = markets[c.ticker] && markets[c.ticker].result;
-    if (res !== 'yes' && res !== 'no') r.open++; else if (res === c.side) r.right++; else r.wrong++;
+    const res = markets[c.ticker] && markets[c.ticker].result, paid = c.real && c.usd > 0;
+    if (paid) r.staked = Math.round((r.staked + c.usd) * 100) / 100;
+    if (res !== 'yes' && res !== 'no') r.open++;
+    else if (res === c.side) { r.right++; if (c.real && c.usd != null) r.pnl = Math.round((r.pnl + c.shares - c.usd) * 100) / 100; }
+    else { r.wrong++; if (paid) r.pnl = Math.round((r.pnl - c.usd) * 100) / 100; }
   }
   return [...rows.values()].sort((a, b) => b.right - a.right || a.wrong - b.wrong || a.name.localeCompare(b.name));
+}
+
+/** Reads a World trade off a Solana transaction: it must have worked, be signed by this wallet, and have given this wallet shares of this outcome. */
+export function readTrade(t, wallet, mint) {
+  if (!t || !t.meta || !t.transaction) throw Object.assign(new Error('Solana has not shown that transaction yet. Try again in a moment.'), { status: 404 });
+  if (t.meta.err) throw Object.assign(new Error('That trade failed on Solana, so it does not count.'), { status: 400 });
+  const signer = (t.transaction.message.accountKeys || []).find((k) => k.signer);
+  if (!signer || signer.pubkey !== wallet) throw Object.assign(new Error('That trade was not made by the wallet linked to you in this room.'), { status: 400 });
+  const total = (list, m) => (list || []).filter((b) => b.owner === wallet && b.mint === m).reduce((n, b) => n + Number((b.uiTokenAmount && b.uiTokenAmount.uiAmount) || 0), 0);
+  const shares = Math.round((total(t.meta.postTokenBalances, mint) - total(t.meta.preTokenBalances, mint)) * 1e6) / 1e6;
+  if (!(shares > 0)) throw Object.assign(new Error('That transaction did not buy shares of this side of this market.'), { status: 400 });
+  const spent = total(t.meta.preTokenBalances, USDC_MINT) - total(t.meta.postTokenBalances, USDC_MINT);
+  return { shares, usd: spent > 0 ? Math.round(spent * 100) / 100 : null, blockTime: t.blockTime || null };
+}
+export const walletMessage = (roomId, key) => `clue:room-wallet:1:${roomId}:${key}`;
+async function fetchTx(signature, { rpc = process.env.CLUE_SOLANA_RPC || 'https://solana-rpc.publicnode.com', fetchImpl = fetch, tries = 6, wait = 1500 } = {}) {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{60,100}$/.test(String(signature || ''))) throw Object.assign(new Error('That is not a transaction signature.'), { status: 400 });
+  for (let i = 0; i < tries; i++) {
+    const r = await fetchImpl(rpc, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getTransaction', params: [signature, { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }] }), signal: AbortSignal.timeout(12000) });
+    const t = (await r.json().catch(() => ({}))).result;
+    if (t) return t;
+    await new Promise((ok) => setTimeout(ok, wait));
+  }
+  throw Object.assign(new Error('Solana has not shown that transaction yet. Try again in a moment.'), { status: 404 });
 }
 
 export const X_POST = /^https:\/\/(?:www\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\/status\/(\d{5,25})(?:[/?#]|$)/;
@@ -58,7 +88,10 @@ async function ensure(store) {
   ready ||= (async () => {
     await store.run('CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, creator TEXT NOT NULL, tickers TEXT NOT NULL, post TEXT, created_at TEXT NOT NULL)');
     await store.run('CREATE TABLE IF NOT EXISTS room_members (room_id TEXT NOT NULL, mkey TEXT NOT NULL, name TEXT NOT NULL, joined_at TEXT NOT NULL, PRIMARY KEY (room_id, mkey))');
+    await store.run('ALTER TABLE room_members ADD COLUMN wallet TEXT').catch(() => {});   // for rooms made before wallets were linked
     await store.run('CREATE TABLE IF NOT EXISTS room_calls (room_id TEXT NOT NULL, mkey TEXT NOT NULL, ticker TEXT NOT NULL, side TEXT NOT NULL, price INTEGER NOT NULL, made_at TEXT NOT NULL, PRIMARY KEY (room_id, mkey, ticker))');
+    for (const c of ['real INTEGER', 'shares REAL', 'usd REAL', 'sig TEXT']) await store.run('ALTER TABLE room_calls ADD COLUMN ' + c).catch(() => {});
+    await store.run('CREATE UNIQUE INDEX IF NOT EXISTS room_calls_sig ON room_calls(sig)').catch(() => {});
     await store.run('CREATE TABLE IF NOT EXISTS room_messages (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, mkey TEXT NOT NULL, text TEXT NOT NULL, made_at TEXT NOT NULL)');
     await store.run('CREATE INDEX IF NOT EXISTS room_messages_room ON room_messages(room_id, made_at)');
   })().catch((e) => { ready = null; throw e; });
@@ -113,24 +146,24 @@ export async function roomsRoute(req, res, url, { json, getBody, store, market, 
       return json(res, 201, { id }), true;
     }
 
-    const m = path.match(/^\/api\/rooms\/([a-f0-9]{10})(?:\/(join|call|messages|markets|post))?$/);
+    const m = path.match(/^\/api\/rooms\/([a-f0-9]{10})(?:\/(join|call|messages|markets|post|wallet|trade))?$/);
     if (!m) return json(res, 404, { error: 'Not found' }), true;
     const [, id, action] = m;
 
     if (req.method === 'GET' && !action) {
       const room = await load(id), tickers = JSON.parse(room.tickers);
-      const members = (await store.all('SELECT mkey AS key, name, joined_at FROM room_members WHERE room_id=? ORDER BY joined_at ASC', id));
-      const calls = (await store.all('SELECT mkey AS key, ticker, side, price FROM room_calls WHERE room_id=?', id));
+      const members = (await store.all('SELECT mkey AS key, name, joined_at, wallet FROM room_members WHERE room_id=? ORDER BY joined_at ASC', id));
+      const calls = (await store.all('SELECT mkey AS key, ticker, side, price, real, shares, usd, sig FROM room_calls WHERE room_id=?', id));
       const msgs = (await store.all('SELECT id, mkey AS key, text, made_at AS at FROM room_messages WHERE room_id=? ORDER BY made_at DESC LIMIT 100', id)).reverse();
       const markets = {};
-      await Promise.all(tickers.map(async (t) => { const x = await live(t); if (x) markets[t] = { ticker: t, title: x.title, eventTitle: x.eventTitle || '', yes: x.yes, no: x.no, closeTime: x.closeTime, status: x.status, result: x.result || null, updown: /\bup or down\b/i.test(x.eventTitle || '') }; }));
+      await Promise.all(tickers.map(async (t) => { const x = await live(t); if (x) markets[t] = { ticker: t, yesMint: x.yesMint || null, noMint: x.noMint || null, title: x.title, eventTitle: x.eventTitle || '', yes: x.yes, no: x.no, closeTime: x.closeTime, status: x.status, result: x.result || null, updown: /\bup or down\b/i.test(x.eventTitle || '') }; }));
       const dev = req.headers['x-clue-device'], me = dev ? memberKey(dev) : null;   // sent as a header so the secret never lands in a URL or a log
       const names = Object.fromEntries(members.map((x) => [x.key, x.name]));
       return json(res, 200, {
         room: { id, title: room.title, kind: room.kind, createdAt: room.created_at, post: room.post ? JSON.parse(room.post) : null, mine: me === room.creator },
-        now: Date.now() / 1000, tickers, markets, joined: !!(me && names[me]), me: me && names[me] ? { key: me, name: names[me] } : null,
-        members: members.map((x) => ({ key: x.key, name: x.name })),
-        calls: calls.map((c) => ({ key: c.key, name: names[c.key] || '?', ticker: c.ticker, side: c.side, price: c.price })),
+        now: Date.now() / 1000, tickers, markets, joined: !!(me && names[me]), me: me && names[me] ? { key: me, name: names[me], wallet: (members.find((x) => x.key === me) || {}).wallet || null } : null,
+        members: members.map((x) => ({ key: x.key, name: x.name, wallet: x.wallet || null })),
+        calls: calls.map((c) => ({ key: c.key, name: names[c.key] || '?', ticker: c.ticker, side: c.side, price: c.price, real: !!c.real, shares: c.real ? c.shares : null, usd: c.real ? c.usd : null, sig: c.real ? c.sig : null })),
         scores: scoreRoom(members, calls, markets),
         messages: msgs.map((x) => ({ id: x.id, name: names[x.key] || '?', text: x.text, at: x.at, mine: x.key === me })),
       }), true;
@@ -147,6 +180,34 @@ export async function roomsRoute(req, res, url, { json, getBody, store, market, 
     }
     if (!(await store.get('SELECT mkey FROM room_members WHERE room_id=? AND mkey=?', id, key))) return json(res, 403, { error: 'Join the room first.' }), true;
 
+    if (req.method === 'POST' && action === 'wallet') {
+      const wallet = String(b.wallet || '');
+      if (!verifyWalletSignature(wallet, walletMessage(id, key), String(b.signature || ''))) return json(res, 400, { error: 'The wallet signature did not check out.' }), true;
+      if (await store.get('SELECT mkey FROM room_members WHERE room_id=? AND wallet=? AND mkey<>?', id, wallet, key)) return json(res, 409, { error: 'That wallet is already linked to someone else in this room.' }), true;
+      await store.run('UPDATE room_members SET wallet=? WHERE room_id=? AND mkey=?', wallet, id, key);
+      return json(res, 200, { wallet }), true;
+    }
+    if (req.method === 'POST' && action === 'trade') {
+      if (!allow('rtrade:' + ip, 20)) return json(res, 429, { error: 'Slow down for a minute.' }), true;
+      const ticker = String(b.ticker || '').toUpperCase(), side = b.side;
+      if (!tickers.includes(ticker)) return json(res, 400, { error: 'That market is not in this room.' }), true;
+      if (side !== 'yes' && side !== 'no') return json(res, 400, { error: 'Pick Yes or No.' }), true;
+      const who = await store.get('SELECT wallet FROM room_members WHERE room_id=? AND mkey=?', id, key);
+      if (!who.wallet) return json(res, 400, { error: 'Link your wallet to this room first.' }), true;
+      if (await store.get('SELECT mkey FROM room_calls WHERE sig=?', String(b.signature || ''))) return json(res, 409, { error: 'That trade is already counted.' }), true;
+      const mk = await live(ticker);
+      if (!mk || !mk.yesMint) return json(res, 503, { error: 'Could not check the market right now. Try again in a moment.' }), true;
+      const t = await fetchTx(b.signature, { fetchImpl });
+      const got = readTrade(t, who.wallet, side === 'yes' ? mk.yesMint : mk.noMint);
+      if (!got.blockTime || Date.now() / 1000 - got.blockTime > 900) return json(res, 400, { error: 'That trade is too old to count here.' }), true;
+      if (mk.closeTime && got.blockTime >= mk.closeTime) return json(res, 400, { error: 'That trade was made after the market closed.' }), true;
+      const have = await store.get('SELECT side, real FROM room_calls WHERE room_id=? AND mkey=? AND ticker=?', id, key, ticker);
+      if (have && have.side !== side) return json(res, 409, { error: 'You already called the other side here. Calls cannot be changed.' }), true;
+      if (have && have.real) return json(res, 409, { error: 'You already have a real trade counted on this market.' }), true;
+      if (have) await store.run('UPDATE room_calls SET real=1, shares=?, usd=?, sig=? WHERE room_id=? AND mkey=? AND ticker=?', got.shares, got.usd, b.signature, id, key, ticker);
+      else await store.run('INSERT INTO room_calls (room_id, mkey, ticker, side, price, made_at, real, shares, usd, sig) VALUES (?,?,?,?,?,?,?,?,?,?)', id, key, ticker, side, Math.round(mk[side] * 100), nowIso(), 1, got.shares, got.usd, b.signature);
+      return json(res, 201, { shares: got.shares, usd: got.usd }), true;
+    }
     if (req.method === 'POST' && action === 'call') {
       if (!allow('rcall:' + ip, 60)) return json(res, 429, { error: 'Slow down for a minute.' }), true;
       await makeCall(id, key, tickers, String(b.ticker || '').toUpperCase(), b.side);
