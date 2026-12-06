@@ -1,6 +1,7 @@
 // Clue Takes in the browser: connect Solflare, seal a take on Solana, back or fade it on World's markets.
 // Every transaction is signed in the person's own wallet. Nothing is sent from a server.
-import { Connection, PublicKey, TransactionMessage, VersionedTransaction, TransactionInstruction } from '@solana/web3.js';
+import { Connection, PublicKey, TransactionMessage, VersionedTransaction, TransactionInstruction, SystemProgram } from '@solana/web3.js';
+import { checkSend, transferCheckedData, maxSend, SOL_RESERVE } from './send.mjs';
 import { JUPITER, MEMO_PROGRAM, buyOrderBody, orderFromResponse, sealMemo, takeRecord, marketPrices, jupiterMarketId, edge, payoutIfRight, MIN_ORDER_USD } from './solana-take.mjs';
 
 // The free Solana RPC refuses browser traffic with a 403, so the default is a public one that accepts it. Swap in your own with configure({ rpc }).
@@ -132,6 +133,35 @@ window.clueSolana = {
     const [lamports, usdc] = await Promise.all([c.getBalance(owner), c.getTokenAccountBalance(ata).then((r) => Number(r.value.uiAmount || 0), () => 0)]);
     return { sol: lamports / 1e9, usdc };
   },
+  /** Sends SOL or USDC from the person's wallet to another address. The wallet signs it; nothing goes through a Clue server. */
+  async send({ to, token, amount }) {
+    const p = provider();
+    if (!p || !p.publicKey) throw new Error('Sign in first.');
+    const from = String(p.publicKey);
+    const b = await this.balances();
+    const { units, decimals } = checkSend({ to, token, amount, from, balance: token === 'sol' ? b.sol : b.usdc });
+    if (token === 'usdc' && b.sol < SOL_RESERVE) throw new Error(`Sending USDC needs about ${SOL_RESERVE} SOL in the wallet for the network fee. Add a little SOL first.`);
+    const owner = new PublicKey(from), dest = new PublicKey(String(to).trim());
+    const ixs = [];
+    if (token === 'sol') {
+      ixs.push(SystemProgram.transfer({ fromPubkey: owner, toPubkey: dest, lamports: units }));
+    } else {
+      const mint = new PublicKey(USDC), tokenProg = new PublicKey(TOKEN_PROGRAM), ataProg = new PublicKey(ATA_PROGRAM);
+      const ata = (w) => PublicKey.findProgramAddressSync([w.toBuffer(), tokenProg.toBuffer(), mint.toBuffer()], ataProg)[0];
+      const source = ata(owner), target = ata(dest);
+      // Creates the receiver's USDC account if they do not have one yet (a no-op when they do). The sender pays its small deposit.
+      ixs.push(new TransactionInstruction({ programId: ataProg, data: Uint8Array.from([1]), keys: [
+        { pubkey: owner, isSigner: true, isWritable: true }, { pubkey: target, isSigner: false, isWritable: true }, { pubkey: dest, isSigner: false, isWritable: false },
+        { pubkey: mint, isSigner: false, isWritable: false }, { pubkey: SystemProgram.programId, isSigner: false, isWritable: false }, { pubkey: tokenProg, isSigner: false, isWritable: false } ] }));
+      ixs.push(new TransactionInstruction({ programId: tokenProg, data: transferCheckedData(units, decimals), keys: [
+        { pubkey: source, isSigner: false, isWritable: true }, { pubkey: mint, isSigner: false, isWritable: false }, { pubkey: target, isSigner: false, isWritable: true }, { pubkey: owner, isSigner: true, isWritable: false } ] }));
+    }
+    const { blockhash } = await conn().getLatestBlockhash('confirmed');
+    const msg = new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message();
+    return { signature: await sendSigned(new VersionedTransaction(msg)) };
+  },
+  maxSend,
+  checkSend,
   /** Says plainly whether the wallet can pay, in USDC or SOL. Throws a message the person can act on. */
   async checkFunds(pay, usd, count = 1) {
     const p = provider(), need = Number(usd) * count;

@@ -1123,3 +1123,19 @@ a.who:hover{border-color:var(--brand)}
 .pf-world .pf-summary .pf-stat.big{background:radial-gradient(120% 120% at 100% 0%,rgba(255,106,45,.25),transparent 55%),linear-gradient(160deg,#13232d,#0b151b);color:#f6f1e7;border-color:rgba(255,255,255,.08)}
 .pf-world .pf-summary .pf-stat.big b{color:#f6f1e7}
 .pf-world .pf-summary .pf-stat.big small{color:rgba(246,241,231,.72)}
+
+/* Send card on the portfolio */
+.send-card{display:grid;gap:12px;margin-top:14px}
+.send-card h2{margin:0}
+.send-card .take-field{display:grid;gap:6px}
+.send-card input{width:100%;min-height:44px;font:inherit}
+.send-amt{display:flex;gap:8px}
+.send-amt input{flex:1;min-width:0}
+.send-review{font-weight:600;word-break:break-all;margin:0}
+.send-card .actions{display:flex;gap:8px;flex-wrap:wrap}
+.pf-tools{display:grid;gap:10px}
+
+/* Long market names must wrap inside the card, never widen the page on a phone */
+.mk-card,.mk-head>div,.mk-row>*{min-width:0}
+.mk-card h2,.mk-card p,.mk-row>span:first-child{overflow-wrap:anywhere}
+.mk-prices{flex:none}
