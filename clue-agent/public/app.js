@@ -1427,10 +1427,54 @@ async function sharedView(shareId) {
   } catch (e) { app.replaceChildren(errBox("Shared research unavailable", e.message)); }
 }
 
+/* ---------- welcome notice ---------- */
+// Shown once per browser: how Clue works, where it is not available, and the risks. Accepting closes it; the footer link reopens it.
+const WELCOME_KEY = "clue-welcome-v1";
+function welcomeSeen() { try { return localStorage.getItem(WELCOME_KEY) === "yes"; } catch { return false; } }
+function openWelcome({ force = false } = {}) {
+  if (!force && welcomeSeen()) return;
+  let d = document.getElementById("welcome-dialog");
+  if (d) d.remove();
+  d = el("dialog", { id: "welcome-dialog", "aria-labelledby": "welcome-title" });
+  const where = el("p", { class: "welcome-where", role: "status", text: "" });
+  const agree = el("input", { type: "checkbox", id: "welcome-agree" });
+  const go = el("button", { class: "btn primary", type: "button", text: "Accept and continue", disabled: true, onclick: () => { try { localStorage.setItem(WELCOME_KEY, "yes"); } catch { /* the notice just shows again next time */ } d.close(); d.remove(); } });
+  agree.addEventListener("change", () => { go.disabled = !agree.checked; });
+  d.append(
+    el("h2", { id: "welcome-title", text: "Welcome to Clue" }),
+    el("p", { class: "welcome-lead", text: "Prediction markets on Solana. Please read this before you start." }),
+    el("h3", { text: "How it works" }),
+    el("ol", { class: "welcome-steps" },
+      el("li", { text: "Pick a market, such as “Will it happen by Friday?”. Yes and No each have a price in cents. A share pays $1 if you are right and $0 if you are wrong." }),
+      el("li", { text: "Sign in with email, Google, Phantom or Solflare. Fund your wallet with USDC or SOL, then buy Yes or No. You can sell before the market closes." }),
+      el("li", { text: "Add a take to say why. It is sealed on Solana with a timestamp, so nobody can change it later and your record stays honest." })),
+    el("h3", { text: "Not available everywhere" }),
+    el("p", null, "Trading is not open in the United States, or in a short list of other places that World, the market provider, does not allow. If you are in one of them, you can read and research but not trade. Do not use a VPN to get around this. ", el("a", { href: "https://docs.world.xyz/countries", target: "_blank", rel: "noopener noreferrer", text: "See the full list" }), "."),
+    where,
+    el("h3", { text: "Know the risks" }),
+    el("ul", { class: "welcome-steps" },
+      el("li", { text: "You can lose everything you put into a market. Nothing here is financial advice." }),
+      el("li", { text: "Transfers on Solana cannot be undone. Check every address before you send." }),
+      el("li", { text: "Clue never holds your money or your keys. Your wallet signs every order and every send." })),
+    el("label", { class: "welcome-agree" }, agree, el("span", { text: "I am 18 or older, I am not in a place where trading is blocked, and I understand the risks." })),
+    el("div", { class: "actions" }, go),
+    el("p", { class: "muted small" }, "More in the ", el("a", { href: "#/docs/faq", text: "FAQ" }), "."));
+  d.addEventListener("cancel", (e) => { if (!welcomeSeen()) e.preventDefault(); });   // Esc cannot skip it the first time
+  if (force && welcomeSeen()) { d.prepend(el("button", { class: "welcome-x", type: "button", "aria-label": "Close", text: "×", onclick: () => { d.close(); d.remove(); } })); go.disabled = false; agree.checked = true; }
+  document.body.append(d);
+  d.showModal();
+  fetch("/api/world/access").then((r) => r.json()).then((a) => {
+    where.textContent = a.allowed ? "" : a.reason === "unknown" ? "We could not confirm your country, so trading is off until we can. You can still read and research." : "It looks like you are in a place where trading is not available. You can still read and research.";
+    where.className = "welcome-where" + (where.textContent ? " bad" : "");
+  }).catch(() => {});
+}
+document.addEventListener("click", (e) => { const a = e.target.closest && e.target.closest("[data-welcome]"); if (a) { e.preventDefault(); openWelcome({ force: true }); } });
+
 /* ---------- boot ---------- */
 (async () => {
   const share = new URLSearchParams(location.search).get("share");
   await refreshAccount();
   if (share) return sharedView(share);
   route();
+  openWelcome();
 })();

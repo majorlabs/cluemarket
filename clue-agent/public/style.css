@@ -1141,3 +1141,17 @@ a.who:hover{border-color:var(--brand)}
 .mk-prices{flex:none}
 .mk-card{grid-template-columns:minmax(0,1fr)}
 .mk-head,.mk-rows,.mk-row{min-width:0;max-width:100%}
+
+/* Welcome notice */
+#welcome-dialog{max-width:520px;max-height:calc(100dvh - 24px);overflow:auto}
+#welcome-dialog h2{margin:0}
+#welcome-dialog h3{font-size:15px;margin:16px 0 4px}
+#welcome-dialog p{margin:6px 0}
+.welcome-lead{color:var(--ink)}
+.welcome-steps{margin:4px 0;padding-left:20px;color:var(--muted)}
+.welcome-steps li{margin:5px 0}
+.welcome-where.bad{color:var(--bad,#c0392b);font-weight:600}
+.welcome-agree{display:flex;gap:10px;align-items:flex-start;margin:16px 0 4px;cursor:pointer}
+.welcome-agree input{width:22px;height:22px;flex:none;margin-top:1px}
+#welcome-dialog .actions .btn{width:100%;min-height:46px}
+.welcome-x{position:absolute;top:10px;right:12px;border:0;background:none;font-size:26px;line-height:1;color:var(--muted);min-width:40px;min-height:40px}
