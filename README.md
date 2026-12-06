@@ -97,7 +97,7 @@ Clue is an MCP server at `https://www.oncluemarket.xyz/api/mcp`.
 2. **Sign in and approve.** A Clue page opens. Sign in and tap **Approve**. This is the standard connector sign-in (OAuth 2.1 with PKCE and dynamic client registration), so there is no key to copy. Each connected agent shows on the **Agents** page, where you can disconnect it.
 3. **Ask.** "What are the open crypto markets?", "Research whether Apple ends the year as the largest company and draft my take", "What have the top forecasters said about the Fed?", "Back that take with $5", "Make a card for my take".
 
-**Tools:** `search_markets`, `get_market`, `research`, `research_status`, `research_allowance`, `list_takes`, `get_take`, `leaderboard`, `draft_take`, `take_card`, `prepare_back`, `save_forecast`, `get_journal`, `my_record`, `what_changed`, `get_portfolio`, `share_card`. Each runs as you, through the same routes and limits as the site.
+**Tools:** `search_markets`, `get_market`, `research`, `research_status`, `research_allowance`, `list_takes`, `get_take`, `leaderboard`, `draft_take`, `take_card`, `prepare_back`, `save_forecast`, `get_journal`, `my_record`, `what_changed`, `get_portfolio`, `get_history`, `share_card`. Each runs as you, through the same routes and limits as the site.
 
 **Buying from your agent.** `prepare_back` returns a link that opens the market with the side and amount filled in. You open it, check the order and approve it in your own wallet. The agent never buys or seals anything itself.
 

@@ -30,6 +30,7 @@ Market prices are what traders are paying, shown as chances. They are not Clue's
 ## Portfolio, cards and your record
 
 - `get_portfolio`: their Solana positions on World (each with worth and profit or loss).
+- `get_history`: their recent buys, sells, payouts and losses. Read only. There is no tool that sends money out: moving funds is done by the person in their own wallet.
 - `share_card`: the PnL card for a position, as a picture in the chat, with a post ready for X (`postOnX` opens X with it filled in) and a link that opens the card on Clue to save or share.
 - `my_record`: how their resolved calls did and whether they beat the market. Under five resolved calls, say it is too early to judge.
 - `what_changed`: the market now against each saved call. Point out big moves and compare them with what the person said would change their mind.
