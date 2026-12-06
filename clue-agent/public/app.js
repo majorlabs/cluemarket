@@ -276,6 +276,7 @@ const topBar = document.querySelector(".top");
 addEventListener("scroll", () => topBar.classList.toggle("scrolled", scrollY > 8), { passive: true });
 
 /* ---------- router ---------- */
+if (/^\/r\/[a-f0-9]{10}$/.test(location.pathname) && !location.hash) location.replace("/#/r/" + location.pathname.slice(3));   // a shared room link
 function parse() {
   const raw = location.hash.slice(1) || "/";
   const [path, query = ""] = raw.split("?");
@@ -297,6 +298,7 @@ async function route() {
   if (parts[0] === "connect") { setNav(""); return connectView(parts[1] || ""); }
   if (parts[0] === "docs") { setNav(""); return docsView(parts[1]); }
   if (parts[0] === "practice") { setNav(""); return practiceView(stale); }
+  if (parts[0] === "r" && /^[a-f0-9]{10}$/.test(parts[1] || "")) { setNav(""); return roomView(parts[1], stale, qs); }
   if (!parts.length || parts[0] === "calls") { setNav("calls"); return callsView(stale); }
   if (parts[0] === "portfolio") { setNav("portfolio"); return worldPortfolioView(stale); }
   if (parts[0] === "m" && parts[1]) { setNav("markets"); return marketPageView(decodeURIComponent(parts[1]), stale, qs); }
@@ -1517,6 +1519,7 @@ async function callsView(stale) {
       el("div", { class: "call-head" }, el("a", { class: "call-title", href: `#/m/${encodeURIComponent(m.ticker)}`, text: m.updown ? m.title : `${m.eventTitle ? m.eventTitle + ": " : ""}${m.title}` }), el("span", { class: "call-clock", "data-close": String(m.closeTime), text: clock(left(m)) })),
       mine ? el("div", { class: "call-done" }, el("b", { text: `Sealed: ${CALL_LABEL(m, mine.side)}` }), el("a", { href: `#/t/${mine.id}`, text: "Your call" }), el("a", { href: solscanTx(mine.sig), target: "_blank", rel: "noopener noreferrer", text: "On Solana ↗" }))
         : el("div", { class: "call-btns" }, btn("yes"), btn("no")),
+      mine ? null : el("button", { class: "linklike small", type: "button", text: "Challenge a friend on this", onclick: () => startRoomDialog({ mode: "duel", market: m }) }),
       busy ? el("p", { class: "muted small", role: "status", text: "Sealing your call on Solana…" }) : null,
       err ? el("p", { class: "take-status bad", role: "alert", text: err }) : null);
   };
@@ -1565,6 +1568,13 @@ async function callsView(stale) {
       el("h1", { text: "Call the next move." }),
       el("p", { class: "muted", text: "Pick a side before the clock runs out. Your call is sealed on Solana, scored the moment the market ends, and added to a record nobody can edit." }),
       el("div", { class: "landing-actions" }, el("a", { class: "btn", href: "#/practice", text: "Try with practice money" }), el("a", { class: "btn", href: "#/leaders", text: "Today’s leaderboard" }))),
+    el("section", { class: "card friends-strip" },
+      el("h2", { text: "Play with friends" }),
+      el("p", { class: "muted", text: "Send a link. No wallet or money needed to join." }),
+      el("div", { class: "landing-actions" },
+        el("button", { class: "btn", type: "button", text: "Game night", onclick: () => { const ev = eventsFrom(st.markets); if (!ev.length) { alert("No matches are on in the next day. Try an open room, or challenge a friend on any market below."); return; } startRoomDialog({ mode: "night", markets: ev }); } }),
+        el("button", { class: "btn", type: "button", text: "Open a room", onclick: () => startRoomDialog({ mode: "chat" }) }),
+        el("span", { class: "muted small", text: "Or tap Challenge a friend on any market." }))),
     strip, filters, list);
   drawStrip(); drawFilters();
   loadMarkets();
@@ -1580,6 +1590,217 @@ async function callsView(stale) {
     if (lock) draw();
   }, 1000);
   const refresh = setInterval(() => { if (!stale() && document.visibilityState === "visible" && !st.busy.size) { loadMarkets(); loadMine(); } }, 20000);
+}
+
+/* ---------- rooms: duels, game nights and chats, one link ---------- */
+// A room is a link. Friends open it, pick a name, call a side on its markets and talk. Calls are free and need no wallet.
+const DEVICE_KEY = "clue-device", NAME_KEY = "clue-name";
+let memDevice = null;
+function deviceId() {
+  const make = () => crypto.randomUUID() + crypto.randomUUID();
+  try { let d = localStorage.getItem(DEVICE_KEY); if (!d || d.length < 20) { d = make(); localStorage.setItem(DEVICE_KEY, d); } return d; }
+  catch { return (memDevice ||= make()); }   // private window: this person lasts until the tab closes
+}
+const savedName = () => { try { return localStorage.getItem(NAME_KEY) || ""; } catch { return ""; } };
+const saveName = (n) => { try { localStorage.setItem(NAME_KEY, n); } catch { /* the name is asked for again */ } };
+async function rapi(path, body) {
+  const r = await fetch(path, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", "x-clue-device": deviceId() }, body: body ? JSON.stringify({ ...body, device: deviceId() }) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Something went wrong. Try again.");
+  return d;
+}
+const roomUrl = (id) => `${location.origin}/r/${id}`;
+const sideWord = (m, side) => (m && m.updown ? (side === "yes" ? "Up" : "Down") : side === "yes" ? "Yes" : "No");
+
+/** The window that starts a room. mode: duel (one market, you pick a side), night (all the markets of one match) or chat (a topic). */
+function startRoomDialog({ mode, market, markets, post }) {
+  const old = document.getElementById("room-dialog"); if (old) old.remove();
+  const d = el("dialog", { id: "room-dialog", "aria-labelledby": "room-dlg-title" });
+  const name = el("input", { type: "text", maxlength: "24", autocomplete: "nickname", value: savedName(), placeholder: "Your name", "aria-label": "Your name" });
+  const err = el("p", { class: "take-status bad", role: "alert" });
+  let side = "yes";
+  const sideBtns = market ? ["yes", "no"].map((s) => el("button", { type: "button", class: "btn", "aria-pressed": String(s === side), text: `I say ${sideWord(market, s)}`, onclick: () => { side = s; sideBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(["yes", "no"][i] === side))); } })) : [];
+  const title = el("input", { type: "text", maxlength: "80", placeholder: mode === "chat" ? "What are you talking about?" : "Title", "aria-label": "Title", value: mode === "night" && markets && markets[0] ? markets[0].eventTitle : mode === "duel" && market ? market.title : "" });
+  let evIdx = 0;
+  const events = mode === "night" ? markets : null;   // [{eventTitle, tickers[]}]
+  const pick = events ? el("select", { "aria-label": "Match", onchange: (e) => { evIdx = Number(e.target.value); title.value = events[evIdx].eventTitle; } }, ...events.map((e, i) => el("option", { value: String(i), text: e.eventTitle }))) : null;
+  const go = el("button", { class: "btn primary", type: "button", text: mode === "duel" ? "Challenge a friend" : mode === "night" ? "Start the game night" : "Open the room" });
+  go.addEventListener("click", async () => {
+    err.textContent = ""; go.disabled = true;
+    try {
+      const nm = name.value.trim(); if (nm.length < 2) throw new Error("Pick a name of at least 2 letters.");
+      saveName(nm);
+      const tickers = mode === "duel" ? [market.ticker] : mode === "night" ? events[evIdx].tickers : [];
+      const r = await rapi("/api/rooms", { kind: mode, name: nm, title: title.value, tickers, side: mode === "duel" ? side : undefined });
+      if (post) await rapi(`/api/rooms/${r.id}/post`, { url: post }).catch(() => {});
+      d.close(); d.remove(); location.hash = `#/r/${r.id}?new=1`;
+    } catch (e) { err.textContent = e.message; go.disabled = false; }
+  });
+  d.append(
+    el("h2", { id: "room-dlg-title", text: mode === "duel" ? "Challenge a friend" : mode === "night" ? "Game night" : "Open a room" }),
+    el("p", { text: mode === "duel" ? "Pick your side. You get a link to send. Your friend picks theirs, and when the market ends one of you was right." : mode === "night" ? "Pick a match. Everyone who opens your link calls every market of it, and a scoreboard keeps count while you chat." : "A place to talk it through with friends, with a link to share. Add markets or an X post in the room." }),
+    pick ? el("label", { class: "field" }, el("span", { text: "Match" }), pick) : null,
+    market ? el("div", { class: "seg", role: "group", "aria-label": "Your side" }, ...sideBtns) : null,
+    el("label", { class: "field" }, el("span", { text: "Room title" }), title),
+    el("label", { class: "field" }, el("span", { text: "Your name" }), name),
+    err,
+    el("div", { class: "actions" }, go, el("button", { class: "btn", type: "button", text: "Cancel", onclick: () => { d.close(); d.remove(); } })));
+  document.body.append(d); d.showModal(); d.focus({ preventScroll: true });
+}
+
+/** Groups the markets that end soon by match, for the Game night picker. */
+function eventsFrom(markets) {
+  const by = new Map();
+  for (const m of markets) { if (!m.eventTitle || m.updown) continue; const e = by.get(m.eventTitle) || { eventTitle: m.eventTitle, category: m.category, tickers: [] }; e.tickers.push(m.ticker); by.set(m.eventTitle, e); }
+  return [...by.values()].filter((e) => e.category === "sports").slice(0, 30);
+}
+
+async function roomView(id, stale, qs) {
+  let data = null, busy = new Set(), chatDraft = "", posted = "", allowed = null;
+  const tr = { usd: 5, pay: "usdc", open: new Set() };   // the real-money box: amount, how to pay, which markets have it open
+  const head = el("div", { class: "room-head" }), joinBox = el("section", { class: "card room-join" }), postBox = el("div"), mkList = el("div", { class: "calls-list" }),
+    board = el("section", { class: "card side-card" }), chat = el("section", { class: "card room-chat" }), pickBox = el("div");
+  const msgs = el("div", { class: "room-msgs", role: "log", "aria-live": "polite" });
+  const say = el("input", { type: "text", maxlength: "400", placeholder: "Say something", "aria-label": "Message", autocomplete: "off" });
+  const status = el("p", { class: "take-status", role: "status" });
+  const flash = (t, bad) => { status.textContent = t || ""; status.classList.toggle("bad", !!bad); };
+  let skew = 0;
+  const S_ = () => window.clueSolana;
+  const left = (m) => m.closeTime - (Date.now() / 1000 + skew);
+
+  const share = () => {
+    const link = roomUrl(id), word = data && data.room.kind === "duel" ? "Duel" : data && data.room.kind === "night" ? "Game night" : "Room";
+    const text = `${word}: ${data ? data.room.title : ""}. Pick your side before the clock runs out.`;
+    return el("div", { class: "room-share" },
+      el("button", { class: "btn", type: "button", text: "Copy link", onclick: async (e) => { try { await navigator.clipboard.writeText(link); e.target.textContent = "Copied"; } catch { prompt("Copy this link", link); } } }),
+      navigator.share ? el("button", { class: "btn", type: "button", text: "Share", onclick: () => navigator.share({ title: data.room.title, text, url: link }).catch(() => {}) }) : null,
+      el("a", { class: "btn", href: `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(link)}`, target: "_blank", rel: "noopener noreferrer", text: "Post on X" }));
+  };
+
+  function drawHead() {
+    if (!data) return;
+    const r = data.room, kind = r.kind === "duel" ? "Duel" : r.kind === "night" ? "Game night" : "Room";
+    head.replaceChildren(el("p", { class: "eyebrow", text: kind }), el("h1", { text: r.title }),
+      el("p", { class: "muted", text: `${data.members.length} ${data.members.length === 1 ? "person" : "people"} in this room. Free calls need only a name. You can also trade for real from your own wallet.` }), share());
+    document.title = `${r.title} — Clue`;
+  }
+  function drawJoin() {
+    if (!data || data.joined) { joinBox.hidden = true; joinBox.replaceChildren(); return; }
+    joinBox.hidden = false;
+    const name = el("input", { type: "text", maxlength: "24", value: savedName(), placeholder: "Your name", "aria-label": "Your name", autocomplete: "nickname" });
+    const go = el("button", { class: "btn primary", type: "button", text: "Join the room" });
+    go.addEventListener("click", async () => { go.disabled = true; try { saveName(name.value.trim()); await rapi(`/api/rooms/${id}/join`, { name: name.value }); await load(); } catch (e) { flash(e.message, true); go.disabled = false; } });
+    joinBox.replaceChildren(el("h2", { text: "You are invited" }), el("p", { class: "muted", text: "Pick a name to join. Free calls need no wallet. You can also put real money on a market, from your own wallet." }), name, go);
+  }
+  function drawPost() {
+    if (!data) return;
+    const p = data.room.post;
+    if (p) { postBox.replaceChildren(el("figure", { class: "card room-post" }, el("blockquote", { text: p.text }), el("figcaption", null, `${p.author} on X · `, el("a", { href: p.url, target: "_blank", rel: "noopener noreferrer", text: "Open the post" })))); return; }
+    if (!data.joined) { postBox.replaceChildren(); return; }
+    const inp = el("input", { type: "url", placeholder: "Paste the link to a post on X", "aria-label": "Link to a post on X", value: posted });
+    const go = el("button", { class: "btn", type: "button", text: "Add the post", onclick: async () => { try { await rapi(`/api/rooms/${id}/post`, { url: inp.value }); flash(""); await load(); } catch (e) { flash(e.message, true); } } });
+    postBox.replaceChildren(el("details", { class: "card room-addpost" }, el("summary", { text: "Talking about a post on X? Add it" }), el("p", { class: "muted small", text: "Paste its link and it shows up here for everyone. Clue reads only that one post." }), inp, go));
+  }
+  function drawMarkets() {
+    if (!data) return;
+    const rows = data.tickers.map((t) => data.markets[t]).filter(Boolean);
+    if (!rows.length) { mkList.replaceChildren(el("div", { class: "card empty" }, el("p", { class: "muted", text: "No markets in this room yet." }))); return; }
+    mkList.replaceChildren(...rows.map((m) => {
+      const calls = data.calls.filter((c) => c.ticker === m.ticker), mine = calls.find((c) => data.me && c.key === data.me.key), done = m.result === "yes" || m.result === "no";
+      const secs = left(m), locked = secs < 30 || m.status !== "active" || done;
+      const btn = (side) => el("button", { class: `call-btn ${side}`, type: "button", disabled: !data.joined || !!mine || locked || busy.has(m.ticker), onclick: () => callIt(m, side) }, el("b", { text: sideWord(m, side) }), el("span", { text: cents(m[side]) }));
+      return el("div", { class: "card call-row" },
+        el("div", { class: "call-head" }, el("a", { class: "call-title", href: `#/m/${encodeURIComponent(m.ticker)}`, text: m.title }), el("span", { class: "call-clock", "data-close": String(m.closeTime), text: done ? `Result: ${sideWord(m, m.result)}` : clock(secs) })),
+        mine || locked ? null : el("div", { class: "call-btns" }, btn("yes"), btn("no")),
+        calls.length ? el("ul", { class: "room-calls" }, ...calls.map((c) => el("li", { class: done ? (c.side === m.result ? "won" : "lost") : "" }, el("b", { text: c.name }), ` ${sideWord(m, c.side)} at ${c.price}¢ `, c.real ? el("a", { class: "pill open", href: solscanTx(c.sig), target: "_blank", rel: "noopener noreferrer", text: c.usd ? `$${c.usd} real` : "real money" }) : null, done ? (c.side === m.result ? " ✓ called it" : " ✗") : ""))) : el("p", { class: "muted small", text: "Nobody has called this yet." }),
+        tradeBox(m, mine, locked));
+    }));
+  }
+  /** Real money on a market, from inside the room. The trade goes through World from the person's own wallet. */
+  function tradeBox(m, mine, locked) {
+    if (!data.joined || locked || (mine && mine.real)) return null;
+    if (allowed === false) return el("p", { class: "muted small", text: "Real trading is not available where you are. Free calls work everywhere." });
+    const open = tr.open.has(m.ticker);
+    const toggle = el("button", { class: "linklike small", type: "button", text: open ? "Hide real trading" : "Put real money on it", onclick: () => { if (open) tr.open.delete(m.ticker); else tr.open.add(m.ticker); drawMarkets(); } });
+    if (!open) return toggle;
+    const note = el("p", { class: "take-status", role: "status" });
+    const sayT = (t, bad) => { note.textContent = t || ""; note.classList.toggle("bad", !!bad); };
+    if (!data.me.wallet) {
+      return el("div", { class: "room-trade" }, toggle, el("p", { class: "muted small", text: "Link your wallet to this room first. You sign a short message. It costs nothing and moves no money." }),
+        el("button", { class: "btn", type: "button", text: "Link my wallet", onclick: async () => {
+          try { await S_().connect(); const sg = await S_().signText(`clue:room-wallet:1:${id}:${data.me.key}`); await rapi(`/api/rooms/${id}/wallet`, sg); await load(); } catch (e) { sayT(mkErr(e), true); }
+        } }), note);
+    }
+    const amt = el("input", { type: "number", min: "1", step: "1", value: String(tr.usd), "aria-label": "Amount in dollars", oninput: () => { tr.usd = Number(amt.value); } });
+    const buy = (side) => el("button", { class: `call-btn ${side}`, type: "button", disabled: busy.has(m.ticker), onclick: async () => {
+      busy.add(m.ticker); sayT("");
+      try {
+        const S = S_(), addr = await S.connect();
+        if (addr !== data.me.wallet) throw new Error("This is not the wallet you linked. Switch to it.");
+        await S.checkFunds(tr.pay, tr.usd);
+        const r = await S.worldOrder({ market: m, isYes: side === "yes", usd: tr.usd, pay: tr.pay });
+        sayT("Your trade went through. Adding it to the room…");
+        await rapi(`/api/rooms/${id}/trade`, { ticker: m.ticker, side, signature: r.signature });
+        sayT(""); await load();
+      } catch (e) { sayT(mkErr(e), true); }
+      busy.delete(m.ticker); drawMarkets();
+    } }, el("b", { text: `Buy ${sideWord(m, side)}` }), el("span", { text: cents(m[side]) }));
+    return el("div", { class: "room-trade" }, toggle,
+      el("p", { class: "muted small", text: `Real money from your own wallet, through World. A winning share pays $1.${mine ? ` You called ${sideWord(m, mine.side)}, so it has to be the same side.` : ""}` }),
+      el("label", { class: "take-field" }, el("span", { text: "Amount in dollars" }), amt), el("div", { class: "take-field" }, el("span", { text: "How you pay" }), payPicker(tr).box),
+      el("div", { class: "call-btns" }, buy("yes"), buy("no")), note);
+  }
+  function drawBoard() {
+    if (!data) return;
+    const any = data.scores.some((s) => s.right || s.wrong);
+    board.replaceChildren(el("h2", { text: "Scoreboard" }), data.scores.length ? el("ol", { class: "leaders" }, ...data.scores.map((s, i) => el("li", null, el("span", { class: "rk", text: String(i + 1) }), el("span", { class: "who", text: s.name }), el("span", { class: "lead-stat" }, el("b", { text: `${s.right}` }), el("small", { class: "muted", text: (s.wrong || s.right ? `right, ${s.wrong} wrong` : `${s.open} waiting`) + (s.staked ? ` · $${s.staked} in${s.wrong || s.right ? `, ${s.pnl >= 0 ? "+" : "−"}$${Math.abs(s.pnl)}` : ""}` : "") }))))) : el("p", { class: "muted", text: "Nobody yet." }),
+      any ? null : el("p", { class: "muted small", text: "Points show up as the markets end." }));
+  }
+  function drawChat() {
+    if (!data) return;
+    const stick = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 40;
+    msgs.replaceChildren(...(data.messages.length ? data.messages.map((m) => el("p", { class: m.mine ? "me" : "" }, el("b", { text: m.name }), " ", m.text)) : [el("p", { class: "muted small", text: "Say the first thing." })]));
+    if (stick) msgs.scrollTop = msgs.scrollHeight;
+  }
+  const drawAll = () => { drawHead(); drawJoin(); drawPost(); drawMarkets(); drawBoard(); drawChat(); drawPicker(); };
+
+  async function callIt(m, side) {
+    busy.add(m.ticker); flash(""); drawMarkets();
+    try { await rapi(`/api/rooms/${id}/call`, { ticker: m.ticker, side }); await load(); } catch (e) { flash(e.message, true); }
+    busy.delete(m.ticker); drawMarkets();
+  }
+  const send = async () => {
+    const t = say.value.trim(); if (!t) return;
+    say.value = ""; chatDraft = "";
+    try { await rapi(`/api/rooms/${id}/messages`, { text: t }); await load(); } catch (e) { flash(e.message, true); say.value = t; }
+  };
+  say.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
+  say.addEventListener("input", () => { chatDraft = say.value; });
+  chat.append(el("h2", { text: "Chat" }), msgs, el("div", { class: "room-say" }, say, el("button", { class: "btn primary", type: "button", text: "Send", onclick: send })));
+
+  let pickOpen = false, endingList = null;
+  function drawPicker() {
+    if (!data || !data.joined) { pickBox.replaceChildren(); return; }
+    const toggle = el("button", { class: "btn", type: "button", text: pickOpen ? "Close" : "Add a market to this room", onclick: async () => {
+      pickOpen = !pickOpen;
+      if (pickOpen && !endingList) { try { endingList = (await api("/api/world/ending")).markets; } catch (e) { flash(e.message, true); } }
+      drawPicker();
+    } });
+    const have = new Set(data.tickers);
+    const opts = pickOpen && endingList ? endingList.filter((m) => !have.has(m.ticker)).slice(0, 12) : [];
+    pickBox.replaceChildren(toggle, ...(pickOpen ? [el("ul", { class: "room-pick" }, ...opts.map((m) => el("li", null, el("span", { text: m.updown ? m.title : `${m.eventTitle ? m.eventTitle + ": " : ""}${m.title}` }), el("button", { class: "btn small", type: "button", text: "Add", onclick: async () => { try { await rapi(`/api/rooms/${id}/markets`, { tickers: [m.ticker] }); await load(); } catch (e) { flash(e.message, true); } } }))))] : []));
+  }
+
+  async function load() {
+    try { const d = await rapi(`/api/rooms/${id}`); if (stale()) return; data = d; skew = d.now - Date.now() / 1000; drawAll(); }
+    catch (e) { if (!stale() && !data) app.replaceChildren(errBox("This room is not here", e.message, () => { location.hash = "#/"; })); }
+  }
+  app.replaceChildren(head, joinBox, postBox, status, mkList, el("div", { class: "room-cols" }, board, chat), pickBox);
+  window.clueSolana.access().then((a) => { allowed = !!a.allowed; if (data) drawMarkets(); }).catch(() => {});
+  await load();
+  if (qs && qs.get("new") && data) history.replaceState(null, "", `#/r/${id}`);
+  const poll = setInterval(() => { if (stale()) { clearInterval(poll); clearInterval(tick); return; } if (document.visibilityState === "visible" && !busy.size && document.activeElement !== say) load(); }, 4000);
+  const tick = setInterval(() => { if (stale()) return; for (const n of mkList.querySelectorAll("[data-close]")) { const s = Number(n.dataset.close) - (Date.now() / 1000 + skew); if (!n.textContent.startsWith("Result")) n.textContent = clock(s); } }, 1000);
 }
 
 /* ---------- practice mode ---------- */

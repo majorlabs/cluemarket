@@ -17,6 +17,7 @@ import {journalFor,marketFacts,watchFor,marketRecord} from './journal.mjs';
 import {reserve,settle,release,allowance} from './aispend.mjs';
 import {worldRoute,marketByTicker} from './world.mjs';
 import {takesRoute} from './takes.mjs';
+import {roomsRoute} from './rooms.mjs';
 const GZ = new Map();   // gzip copies of the app files, made once
 await initWalletAuth().catch(()=>{});   // if the database is down at start, it is set up again on the first request that needs it
 
@@ -196,6 +197,7 @@ const handler=async(req,res)=>{ try {
   return json(res,404,{error:'Not found'});
  }
  if(url.pathname.startsWith('/api/world/')&&await worldRoute(req,res,url,{json,getBody}))return;
+ if(url.pathname.startsWith('/api/rooms')&&await roomsRoute(req,res,url,{json,getBody,store,market:marketByTicker}))return;
  if((url.pathname.startsWith('/api/takes')||url.pathname==='/api/leaderboard')&&await takesRoute(req,res,url,{json,getBody,store,market:marketByTicker}))return;
  if(req.method==='GET' && url.pathname==='/api/research/allowance') { const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in to see your free research.'}); return json(res,200,await allowance(session.user.id)); }
  if(req.method==='POST' && url.pathname==='/api/research') {
@@ -235,6 +237,17 @@ const handler=async(req,res)=>{ try {
   const row=await store.get('SELECT content, sources, model, retrieved_at FROM research_results WHERE id=? AND user_id=?',jobMatch[1],owner);
   if(!row) return json(res,404,{error:'No such research.'});
   return json(res,200,{status:'done',content:row.content,sources:JSON.parse(row.sources),model:row.model,retrievedAt:row.retrieved_at,searchReported:true,researchId:jobMatch[1],allowance:await allowance(owner)});
+ }
+ const roomLink=url.pathname.match(/^\/r\/([a-f0-9]{10})$/);
+ if((req.method==='GET'||req.method==='HEAD') && roomLink) {   // a room's share link: a page whose preview says what the room is, then it opens the room
+  const row=await store.get('SELECT title, kind FROM rooms WHERE id=?',roomLink[1]).catch(()=>null);
+  const esc=(t)=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const title=row?(row.kind==='duel'?'Duel: ':row.kind==='night'?'Game night: ':'')+row.title+' — join on Clue':'Join the room on Clue';
+  const desc='Pick your side before the clock runs out. Free, no wallet needed.';
+  let html=(await readFile(new URL('./public/index.html',import.meta.url),'utf8'));
+  html=html.replace(/<title>[^<]*<\/title>/,'<title>'+esc(title)+'</title>').replace(/(property="og:title" content=")[^"]*/,'$1'+esc(title)).replace(/(name="twitter:title" content=")[^"]*/,'$1'+esc(title)).replace(/(property="og:description" content=")[^"]*/,'$1'+desc).replace(/(name="twitter:description" content=")[^"]*/,'$1'+desc).replace(/(property="og:url" content=")[^"]*/,'$1'+esc(connectOrigin+url.pathname)).replace(/(name="description" content=")[^"]*/,'$1'+desc);
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; img-src 'self' data: blob: https://m.world.xyz; style-src 'self'; script-src 'self'; connect-src 'self' https: wss:; frame-src https: blob:; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'"});
+  return res.end(req.method==='HEAD'?undefined:html);
  }
  if((req.method==='GET'||req.method==='HEAD') && ['/','/app.js','/style.css','/theme.js','/privy.js','/card.js','/solana.js'].includes(url.pathname)) { const path=url.pathname==='/'?'index.html':url.pathname.slice(1); let content=await readFile(new URL(`./public/${path}`,import.meta.url)); const gz=/\bgzip\b/.test(String(req.headers['accept-encoding']||''))&&content.length>1024; if(gz){const k=path+':'+content.length; let z=GZ.get(k); if(!z){z=gzipSync(content,{level:9}); if(GZ.size>20)GZ.clear(); GZ.set(k,z);} content=z;} res.writeHead(200,{...(gz?{'Content-Encoding':'gzip'}:{}),'Vary':'Accept-Encoding','Content-Type':path.endsWith('.html')?'text/html; charset=utf-8':path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; img-src 'self' data: blob: https://m.world.xyz; style-src 'self'; script-src 'self'; connect-src 'self' https: wss:; frame-src https: blob:; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'"}); return res.end(req.method==='HEAD'?undefined:content); }
  if(req.method==='GET' && ['/fonts/geist-latin-wght-normal.woff2','/fonts/geist-mono-latin-wght-normal.woff2'].includes(url.pathname)) {const content=await readFile(new URL('./public'+url.pathname,import.meta.url));res.writeHead(200,{'Content-Type':'font/woff2','Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'});return res.end(content);}

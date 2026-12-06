@@ -25,6 +25,7 @@ Anyone can say "I called it" after the fact. Clue is where you say it first and 
 | | |
 | --- | --- |
 | **Calls** | The home page. Markets ending soon with live countdowns, one tap to call a side, your streak and hit rate, and a daily leaderboard. |
+| **Rooms** | A link you send to friends. A **duel** is one market and two people ("I say Up, you?"). A **game night** is every market of one match with a scoreboard. An **open room** is a chat around a topic. Anyone joins with just a name: calls are free, no wallet, any country. Paste an X post link to bring the argument into the room. |
 | **Markets** | Live World prediction markets by category, with search, prices as chances, a price chart (1 day to 3 months) and the live buy and sell prices with how many shares are on offer. |
 | **Buy and sell** | Buy Yes or No paying with USDC or SOL. Sell all or part of a position back to USDC at any time before the market ends, with an estimate of what you will get. Every order is signed in your own wallet. |
 | **Wallets** | Sign in with email or Google and Clue makes a Solana wallet for you through Privy. Or connect Phantom or Solflare. |

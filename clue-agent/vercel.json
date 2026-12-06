@@ -4,6 +4,10 @@
   "outputDirectory": "public",
   "rewrites": [
     {
+      "source": "/r/:id",
+      "destination": "/api/index"
+    },
+    {
       "source": "/.well-known/oauth-protected-resource",
       "destination": "/api/index"
     },
