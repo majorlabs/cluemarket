@@ -2,13 +2,26 @@
 
 # Clue Markets
 
-**A clearer view of what comes next.** Research any question, see where real prediction markets stand, record your own private forecast, trade it, and learn from what happens. Now from your AI agent too.
+**Follow forecasters who can prove they were right, and trade with them in one tap.** Write a take on a real market, seal it on Solana before the event, and back it with real money. Every call is timestamped, checked against how the market resolves, and ranked on a public leaderboard.
 
 [Live site](https://www.oncluemarket.xyz) · [Try it](#try-it-in-five-minutes) · [From your AI agent](#use-clue-from-your-ai-agent) · [Docs](https://www.oncluemarket.xyz/#/docs) · [Run it yourself](#quick-start) · [Trading plan](docs/TRADING_PLAN.md) · [Security](docs/SECURITY_REVIEW.md)
 
-[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Built on NEAR](https://img.shields.io/badge/built%20on-NEAR-000000.svg)](https://near.org)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Solana](https://img.shields.io/badge/built%20on-Solana-14F195.svg)](https://solana.com) [![World markets](https://img.shields.io/badge/trades%20on-World-000000.svg)](https://docs.world.xyz)
 
 ![The Clue Markets home page: the glass header, the ask box and the most traded markets](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/home.png)
+
+## What is new in the Solana hackathon build
+
+Clue already existed before the hackathon as a research and journaling tool for prediction markets (research with sources, a private forecast journal, Polymarket trading, and an AI-agent connection). What was built during the hackathon, from Dec 1 to Dec 8, 2026:
+
+- **Sealed takes on Solana.** A take is a short opinion with a confidence on one market. Its SHA-256 hash is written to Solana as a memo, signed by the author's own wallet, before the event. The server only saves a take after it has read that transaction from Solana and checked it carries this exact take, signed by the author.
+- **Trading on World's markets.** Back a take, or fade it, with a USDC order on World's Solana prediction markets. World builds the order, the person's own Solflare wallet signs it, and the server only relays the signed transaction. The server holds no keys and never signs.
+- **Country check.** The order and send routes follow World's restricted-countries list and refuse anyone in a listed country, or anyone whose country cannot be determined. Reading, sealing and replying still work everywhere.
+- **Take pages and threads.** Every take has its own page with the seal, its live price and its outcome. Replies are signed in the replier's wallet, so each name is a wallet that proved it.
+- **Leaderboard.** Wallets ranked by how often their sealed takes came true once the markets resolve.
+- **A new home, markets page and navigation** built around takes.
+
+How a take works: ask, read the research, write the take, seal it, then back it. Where it lives: `clue-agent/solana-take.mjs` (the take and its hash), `clue-agent/solana-client.js` (wallet, seal and order in the browser), `clue-agent/world.mjs` (World routes and the country check), `clue-agent/takes.mjs` (saved takes, replies, leaderboard).
 
 ## What is Clue?
 
@@ -16,25 +29,25 @@ Prediction markets put a price on questions like "Will the Fed cut rates?" A pri
 
 Clue puts it in one place. Pick a real market, read exactly how it resolves, ask Clue's AI research to find sources for and against, write down your own probability and what would change your mind, trade it when you are sure, and come back to see how you did, or do all of it from your AI agent. Clue never decides an outcome: each market's own rules settle it. Your notes are private to you unless you choose to share one.
 
-## What you can do
+## Also in Clue: research, journal and trading
 
 | | |
 | --- | --- |
 | **Explore markets** | A live board of real prediction-market questions with category tabs, search and sorting (trending, volume, new, ending soon). Prices are what traders are paying, shown as chances. |
 | **Read the exact question** | Every market page shows the market's own rules, who decides it, a price chart (1 day to all time) and the live orders with spread and depth. |
-| **Research with sources** | Ask any question, with or without a market. AI on NEAR AI Cloud searches the web for the latest news and numbers and returns a short answer you can take in at a glance: the short answer, the evidence for and against, what to watch, and how sure it is, with every claim linked to its source. Only links the search actually returned are kept. Everyone gets 2 free researches a day. |
+| **Research with sources** | Ask any question, with or without a market. AI research searches the web for the latest news and numbers and returns a short answer you can take in at a glance: the short answer, the evidence for and against, what to watch, and how sure it is, with every claim linked to its source. Only links the search actually returned are kept. Everyone gets 2 free researches a day. |
 | **Forecast privately** | Set your probability, write why, list evidence for and against, and say what would change your mind. Each save is a dated update, and earlier ones are kept. |
 | **Journal** | Every forecast records the market's price at that moment. The Journal compares it with the market whenever you open it: price moves, gaps, closing dates and the result. When a market resolves, your forecast is scored against the market's price at the time and you can write what you learned. |
 | **Share** | Publish your research (never your private forecast) as a public page, and remove it any time. |
-| **Add money** | Put money in your trading account from **NEAR or another chain**. Pick a coin you hold (wNEAR, USDC or USDT on NEAR, USDC, ETH or SOL on other chains), see the price, and get a one-time deposit address. **NEAR Intents** swaps it and delivers USDC on Polygon to your own Polymarket deposit address, with live status and a refund address if it cannot finish. Every deposit stays on screen until it lands, even after a refresh: how long it has been, and when and where it goes back if it cannot finish. A deposit sent earlier can be added by pasting its address. You can also send USDC straight from Solana or Polygon. |
+| **Add money** | To trade on World you pay with USDC from your own Solana wallet. Buy it with a card in Solflare or send it to your wallet from an exchange. On the older Polymarket path, send USDC from Solana or Polygon to your own deposit address. Clue never holds the money. |
 | **A wallet made for you** | Sign in with just an email or Google and Clue makes you a wallet. It belongs to you and Clue never holds its keys. The profile icon in the corner shows it, with Copy and Disconnect. |
 | **Trade** | Buy Yes or No on the same page. The trade card walks the live orders and shows the shares you get, the price, the fee, and what you win or lose. A review box shows the order before anything is sent, then live steps follow it until it fills. Orders match on Polymarket's order book and are signed by your own wallet. |
 | **Portfolio** | Your total (cash plus what you hold), every position with shares, entry and current price, value and profit or loss, and your history. **Sell** any position before its market ends to close it early, **Claim** your winnings on ended markets you called, see and **Cancel** open orders, and **Withdraw** your cash as USDC to your own wallet on Base, Ethereum, Arbitrum, Optimism or Polygon. |
 | **Share a call** | Turn a call into a 16:9 card (live, won or lost) with a code that opens the same market, so people who see it can trade alongside you, plus a post to go with it. On a phone the share sheet sends it to any app, and **Post on X** opens X with the text and link ready. |
-| **Sign in your way** | Email, Google, an Ethereum wallet, or a NEAR wallet (a signed message, no transaction). |
+| **Sign in your way** | Email, Google or a wallet. |
 | **Use it from your AI agent** | Add Clue to Claude, ChatGPT or any AI agent app that supports connectors: sign in, approve, done, with no key to copy. Your agent can check markets, research them, save your calls, read your Portfolio, tell you what changed since each call and how your record compares with the market, and put a PnL card straight into the chat. |
 | **Trade from your AI agent** | Your agent prepares a trade, you approve it in Clue on your phone or computer, and the order goes from your own device. Tell your agent a budget in your own words and confirm it once: trades inside it then go through on their own while Clue is open. Your agent can lower or pause the budget; only you can raise it. |
-| **Agent wallets on NEAR** | For an agent that trades on its own, connect your OutLayer agent wallet and set your own limits per order and per day. Clue checks every order against them and the live price before the wallet signs it. |
+| **Agent wallets** | For an agent that trades on its own, connect your OutLayer agent wallet and set your own limits per order and per day. Clue checks every order against them and the live price before the wallet signs it. |
 | **Agents page and Docs** | One page for your connected AI agents, your budget, trades waiting for approval and agent wallets, with a disconnect-all switch. A full guide lives at [oncluemarket.xyz/#/docs](https://www.oncluemarket.xyz/#/docs). |
 
 | A market page | The Portfolio |
@@ -55,10 +68,10 @@ Open **https://www.oncluemarket.xyz**. Nothing needs signing in until step 5.
 2. **Open one.** Click any card, for example *Democratic Presidential Nominee 2028*. *You should see* the candidates ranked by probability, a price chart you can hover, and tabs for **Rules** and **Live orders**.
 3. **Read how it resolves.** Open the **Rules** tab. *You should see* the market's own wording and who decides it.
 4. **Size a trade.** In the **Trade** card pick Yes or No and enter an amount. *You should see* shares, price, fee and win/lose amounts.
-5. **Sign in.** Tap **Sign in** and choose email, Google, a wallet, or a NEAR wallet. With email or Google you get a wallet of your own. *You should see* a round profile icon in the corner; tap it for your wallet address, Copy, Journal and Disconnect.
+5. **Sign in.** Tap **Sign in** and choose email, Google or a wallet. With email or Google you get a wallet of your own. *You should see* a round profile icon in the corner; tap it for your wallet address, Copy, Journal and Disconnect.
 6. **Research.** Open the research box on a market, or **Ask Clue**, and tap **Research with sources**. *You should see* a clock while it works, then a short answer with the evidence for and against, what to watch and how sure it is, with links you can open, and "N of 2 free researches left today".
 7. **Forecast.** Set your probability, write why and what would change your mind, and tap **Save forecast**. *You should see* it in the **Journal** next to the market's price.
-8. **Add money.** In the Trade card open **Add money**, choose **NEAR & other chains**, pick a coin and an amount, and tap **See what I'd get**. *You should see* what you would receive and how long it takes. **Get my deposit address** then gives you the address to send to, and the deposit stays at the top of Add money until it lands.
+8. **Add money.** To trade on World, hold USDC in your Solflare wallet. To use the older Polymarket path, open **Add money** in the Trade card and send USDC from Solana or Polygon to the address shown. *You should see* the deposit stay at the top of Add money until it lands.
 9. **Trade.** With cash in your account, tap **Review my order**, check the box, and place it. *You should see* live steps and then the result.
 10. **Open your Portfolio.** *You should see* your cash, your positions and your history, with **Sell**, **Claim**, **Cancel** and **Withdraw** where they apply.
 
@@ -92,7 +105,9 @@ Settings (names only; never commit values):
 | `CLUE_FREE_RESEARCH_PER_DAY`, `CLUE_AI_DAILY_USD` | Free researches per person per day (default 2) and the daily spending cap for all free research (default $0.25) |
 | `PRIVY_APP_ID`, `PRIVY_APP_SECRET` | Email and wallet sign-in, and the wallet made for email users. The secret is used by the server to look up a user's wallet |
 | `RHEA_API_KEY` | Prices for the Add money check |
-| `ONECLICK_JWT` | Optional partner key for NEAR Intents' 1Click service (lowers its fee). Without it, funding still works |
+| `WORLD_API_KEY` | World prediction-markets key. Server only, never sent to the browser |
+| `WORLD_FEE_SCALE`, `WORLD_FEE_ACCOUNT` | Optional builder fee on World orders (0 to 999) and the CASH token account that receives it |
+| `CLUE_SOLANA_RPC` | Optional Solana RPC the server uses to check seals |
 | `CLUE_FUND_MAX_USD` | The most that can be sent in one funding, in dollars. Default 50,000, which is where Polymarket's own guide advises another bridge |
 | `POLYMARKET_BUILDER_API_KEY`, `_SECRET`, `_PASSPHRASE`, `_CODE` | Our builder account for trading. Used only on the server to sign trading setup requests; never sent to the browser |
 | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Postgres and auth, for a hosted deployment |
@@ -128,7 +143,7 @@ It brings the tools above, the commands `/clue:research`, `/clue:portfolio`, `/c
 
 ### Agent wallet with an OutLayer agent wallet
 
-1. At [app.outlayer.ai](https://app.outlayer.ai), create an agent wallet (Custody, Wallets). Its keys are held in OutLayer's secure hardware on NEAR. In its policy, allow `evm_sign` and save.
+1. At [app.outlayer.ai](https://app.outlayer.ai), create an agent wallet (Custody, Wallets). Its keys are held in OutLayer's secure hardware. In its policy, allow `evm_sign` and save.
 2. In Clue, open **Agents**, then **Agent wallet**, paste the wallet key and set your limits per order and per day. Switch it on, and make an agent key with **Can trade** ticked.
 3. Ask your AI agent for `trading_status`, fund the trading account it shows with pUSD (or use **Add money**), and run `setup_trading` once.
 
@@ -138,33 +153,32 @@ Clue keeps the wallet key sealed on its server. For each order, Clue checks your
 
 ```mermaid
 flowchart LR
-  U[Browser: Clue site] -->|/api| S[Clue server on Railway]
-  S --> M[Market data: prices, rules, live orders]
-  S --> N[NEAR AI Cloud: AI with web search]
-  S --> R[Rhea: cross-chain prices]
-  S --> I[NEAR Intents: swaps NEAR and other coins into your account]
-  S --> W[Privy: sign-in and your wallet]
-  S --> K[NEAR: wallet key checks]
-  U -->|trading setup and orders, from your own browser| M2[Market venue]
+  U[Browser: Clue site] -->|/api| S[Clue server on Vercel]
+  U -->|sign seal and orders| F[Solflare wallet]
+  F -->|memo with the take hash| C[(Solana)]
+  S -->|markets, unsigned orders, relay of signed orders| W[World markets API]
+  S -->|reads the seal| C
+  S --> N[AI research with web search]
+  S --> P[Privy: sign-in]
   A[Your AI agent: Claude, ChatGPT, ...] -->|MCP, signed in as you| S
-  A -.->|prepares a trade; you approve in Clue| U
-  U -->|sign in| W
-  S --- D[(Postgres: your private research and forecasts)]
+  S --- D[(Postgres: takes, replies, research, forecasts)]
 ```
 
-The site is plain HTML, CSS and JavaScript served from Vercel. It talks to one Node server on Railway, which reads public market data, calls NEAR AI Cloud for research, and keeps each user's research and forecasts in Postgres. The server produces and stores every research answer itself and only lets a user save or share an answer it produced. It removes any link that the web search did not return, and it reads a market's question and rules from the market itself, never from the browser.
+The site is plain HTML, CSS and JavaScript, served with its Node server from Vercel. The server reads World's market data, builds nothing it does not relay, calls the research model, and keeps takes, replies and each user's research in Postgres. Orders and seals are signed in the person's own wallet; the server never holds a key and never signs a trade.
 
 Trading setup and orders go from the user's own browser straight to the venue, so the venue sees the user's real location. Our server's only part is signing our builder paperwork, for the user's own wallet and a short fixed list of requests. Details and the attacks that were tried are in [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
 
-## NEAR in Clue
+## Services Clue uses
 
-| Where | What NEAR does |
+| Service | What it does |
 | --- | --- |
+| **World prediction markets** | The markets, prices and orders for takes. The key stays on the server, and the country rules are enforced there. |
+| **Solana** | Where each take is sealed, as a memo from the author's wallet. |
+| **Solflare** | The wallet that signs seals, replies and orders. |
+| **Privy** | Email, Google and wallet sign-in for research and the Journal. |
 | **NEAR AI Cloud** | Runs the research model with web search, on its cheapest model, with a hard daily spending cap. |
-| **NEAR wallet sign-in** | You sign one message with your own wallet key. The server checks the signature and asks NEAR that the key is a full-access key for that account. No transaction, no funds move. |
-| **Rhea** | Gives prices for moving USDC from another chain into Clue. Prices only; the key stays on the server. |
-| **OutLayer agent wallets** | An agent that trades on its own uses its own OutLayer wallet on NEAR, with keys in secure hardware. Clue keeps the wallet key sealed and signs through OutLayer only Polymarket sign-in, orders on Polymarket's exchanges and Polymarket's own trading permissions, each checked against the person's limits and the live price. Transfers and withdrawals are refused. |
-| **NEAR Intents** | Carries money from NEAR or any other chain into your trading account: Clue asks its 1Click service for a price and a one-time deposit address, and NEAR Intents swaps the coin and delivers USDC on Polygon to your own Polymarket deposit address. Clue never holds the money. A refund address is required. It does not supply the market's liquidity: orders match on the venue's own order book. |
+| **OutLayer agent wallets** | An agent that trades on its own uses its own OutLayer wallet, with keys in secure hardware. |
+| **Polymarket** | The older trading path, kept for existing users. |
 
 ## Built with
 

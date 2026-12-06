@@ -24,7 +24,8 @@ import {journalFor,marketFacts,watchFor,marketRecord} from './journal.mjs';
 import {reserve,settle,release,allowance} from './aispend.mjs';
 import {fundingQuote,SOURCES,DEST} from './fund.mjs';
 import {builderHeaders,checkSignRequest} from './pm-sign.mjs';
-import {worldRoute} from './world.mjs';
+import {worldRoute,marketByTicker} from './world.mjs';
+import {takesRoute} from './takes.mjs';
 await initWalletAuth();
 
 const port = Number(process.env.PORT || 3000);
@@ -354,6 +355,7 @@ const handler=async(req,res)=>{ try {
   return json(res,404,{error:'Not found'});
  }
  if(url.pathname.startsWith('/api/world/')&&await worldRoute(req,res,url,{json,getBody}))return;
+ if((url.pathname.startsWith('/api/takes')||url.pathname==='/api/leaderboard')&&await takesRoute(req,res,url,{json,getBody,store,market:marketByTicker}))return;
  if(req.method==='GET' && url.pathname==='/api/events') {
   const q=(url.searchParams.get('q')||'').trim(), tag=(url.searchParams.get('tag')||'').trim();
   if(q.length>200||!/^[a-z0-9-]*$/.test(tag)) return json(res,400,{error:'Invalid search.'});
