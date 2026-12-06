@@ -6,6 +6,7 @@ export const JUPITER = 'https://api.jup.ag/prediction/v1';
 export const MINTS = { usdc: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', jupusd: 'JuprjznTrTSp2UFa3ZBUFgwdAmtZCq4MQCwysN55USD' };
 export const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
 export const MIN_ORDER_USD = 5;
+const WORLD_TICKER = /^[A-Z0-9][A-Z0-9-]{2,80}$/;
 const PUBKEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 /** Jupiter lists Polymarket markets as POLY-<id>, so Clue's own market ids map straight across. */
@@ -54,7 +55,7 @@ export function takeRecord(t) {
   if (text.length < 8) throw new Error('Write your take in a sentence.');
   const confidence = Math.round(Number(t.confidence));
   if (!(confidence >= 1 && confidence <= 99)) throw new Error('Pick a confidence between 1 and 99.');
-  const marketId = jupiterMarketId(t.marketId);
+  const marketId = jupiterMarketId(t.marketId) || (WORLD_TICKER.test(String(t.marketId || '')) ? String(t.marketId) : null);
   if (!marketId) throw new Error('Pick the market this take is about.');
   const side = t.side === 'no' ? 'no' : t.side === 'yes' ? 'yes' : null;
   if (!side) throw new Error('Pick Yes or No.');

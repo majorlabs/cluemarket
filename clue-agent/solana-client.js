@@ -1,4 +1,4 @@
-// Clue Takes in the browser: connect Solflare, seal a take on Solana, back or fade it through Jupiter.
+// Clue Takes in the browser: connect Solflare, seal a take on Solana, back or fade it on World's markets.
 // Every transaction is signed in the person's own wallet. Nothing is sent from a server.
 import { Connection, PublicKey, TransactionMessage, VersionedTransaction, TransactionInstruction } from '@solana/web3.js';
 import { JUPITER, MEMO_PROGRAM, buyOrderBody, orderFromResponse, sealMemo, takeRecord, marketPrices, jupiterMarketId, edge, payoutIfRight, MIN_ORDER_USD } from './solana-take.mjs';
@@ -12,6 +12,15 @@ const jup = async (path, init) => {
   const r = await fetch(JUPITER + path, { ...init, headers: { ...headers(), ...(init && init.headers) } });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.message || j.error || `Jupiter said ${r.status}`);
+  return j;
+};
+
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+const b64 = (bytes) => { let s = ''; bytes.forEach((b) => { s += String.fromCharCode(b); }); return btoa(s); };
+const own = async (path, init) => {
+  const r = await fetch(path, init);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || `Request failed (${r.status})`); e.code = j.code; throw e; }
   return j;
 };
 
@@ -72,6 +81,25 @@ window.clueSolana = {
     const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(o.transaction), (c) => c.charCodeAt(0)));
     const signature = await sendSigned(tx);
     return { signature, orderPubkey: o.orderPubkey, positionPubkey: o.positionPubkey };
+  },
+  /** Whether this visitor's country may trade on World. Reading and sealing takes work everywhere. */
+  access: () => own('/api/world/access'),
+  async worldMarket(ticker) { return (await own(`/api/world/market/${encodeURIComponent(ticker)}`)).market; },
+  /** Back or fade on World. USDC pays; World routes it to the outcome token in one transaction that the wallet signs. */
+  async worldOrder({ market, isYes, usd }) {
+    const p = provider();
+    if (!p) throw new Error('Install Solflare to continue.');
+    const mint = isYes ? market.yesMint : market.noMint;
+    if (!mint) throw new Error('This market cannot be traded right now.');
+    if (!(Number(usd) >= 1)) throw new Error('Enter an amount of at least $1.');
+    const q = new URLSearchParams({ inputMint: USDC, outputMint: mint, amount: String(Math.round(Number(usd) * 1e6)), userPublicKey: String(p.publicKey) });
+    const o = await own(`/api/world/order?${q}`);
+    if (!o.transaction) throw new Error('World did not return an order.');
+    const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(o.transaction), (c) => c.charCodeAt(0)));
+    const signed = await p.signTransaction(tx);
+    const sent = await own('/api/world/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transaction: b64(signed.serialize()) }) });
+    await confirmed(conn(), sent.signature);
+    return { signature: sent.signature };
   },
   async orderStatus(orderPubkey) { return jup(`/orders/status/${encodeURIComponent(orderPubkey)}`); },
 };
