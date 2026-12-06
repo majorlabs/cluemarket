@@ -112,7 +112,10 @@ The leaderboard idea needed one verified human per ranked account. World ID woul
 | Real order | **Not done.** Needs a funded wallet and the owner's approval |
 | Take page and share link (`#/t/<id>`), saved in Neon | **Built.** The server reads the seal off Solana before saving. Tested with a fake RPC and a tampered take (refused). Not tested with a real seal |
 | Replies, leaderboard, forecaster pages | **Built.** Replies are signed with the wallet (verified server-side, unit tested). Leaderboard ranks resolved takes by hit rate. Not tested with a real wallet |
-| Baskets | **Not built.** Cut for time unless there is room after the real-wallet test |
+| Research feeding a take | **Built.** The composer has a research box; the sources you keep are sealed inside the take and shown on its page. Needs a signed-in session to run research, so not yet tested live |
+| Follow and a Following feed | **Built.** Follows are kept in the viewer's own browser (not on the server). Server returns takes for up to 20 wallets |
+| Back all of a forecaster's open takes (the basket) | **Built as one wallet approval for several orders.** Each order is its own World trade, signed in the wallet. The order build was tested against the live World API; signing was mocked, not tested with a real wallet |
+| Wallet balance and what to do when USDC is short | **Built.** Shows USDC and SOL after connecting, and a plain message with the wallet address when USDC is too low. No in-app card purchase; it points to Solflare's own buy |
 | New home, navigation and wording without NEAR branding | **Done.** NEAR AI Cloud stays as a credit because the research runs on it. NEAR Intents and the NEAR sign-in are gone from the UI |
 | Add funds sheet | Not started. With World it is mostly "pay with any token" plus a hand-off link |
 | Live API | **Back.** Served by Vercel on `www.oncluemarket.xyz`. Research, sign-in and the portfolio are **not yet tested** (they need a signed-in session) |

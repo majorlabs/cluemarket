@@ -105,6 +105,34 @@ window.clueSolana = {
     await confirmed(conn(), sent.signature);
     return { signature: sent.signature };
   },
+  /** What the connected wallet holds, so we can say plainly whether it can pay. */
+  async balances() {
+    const p = provider();
+    if (!p || !p.publicKey) throw new Error('Connect your wallet first.');
+    const c = conn(), owner = new PublicKey(String(p.publicKey));
+    const [lamports, tokens] = await Promise.all([c.getBalance(owner), c.getParsedTokenAccountsByOwner(owner, { mint: new PublicKey(USDC) })]);
+    const usdc = tokens.value.reduce((n, a) => n + Number(a.account.data.parsed.info.tokenAmount.uiAmount || 0), 0);
+    return { sol: lamports / 1e9, usdc };
+  },
+  /** Several orders, one wallet approval. Each is still its own transaction, signed in the person's wallet. */
+  async worldOrders(items) {
+    const p = provider();
+    if (!p) throw new Error('Install Solflare to continue.');
+    const built = await Promise.all(items.map(async ({ market, isYes, usd }) => {
+      const mint = isYes ? market.yesMint : market.noMint;
+      const q = new URLSearchParams({ inputMint: USDC, outputMint: mint, amount: String(Math.round(Number(usd) * 1e6)), userPublicKey: String(p.publicKey) });
+      const o = await own(`/api/world/order?${q}`);
+      return VersionedTransaction.deserialize(Uint8Array.from(atob(o.transaction), (c) => c.charCodeAt(0)));
+    }));
+    const signed = p.signAllTransactions ? await p.signAllTransactions(built) : await Promise.all(built.map((t) => p.signTransaction(t)));
+    const sigs = [];
+    for (const t of signed) {
+      const sent = await own('/api/world/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transaction: b64(t.serialize()) }) });
+      sigs.push(sent.signature);
+    }
+    await Promise.all(sigs.map((s) => confirmed(conn(), s)));
+    return { signatures: sigs };
+  },
   /** Saves a sealed take. The server reads the seal off Solana before it keeps anything. */
   saveTake: ({ record, signature }) => own('/api/takes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ record, signature }) }),
   /** A reply, signed in the person's wallet so the name on it is a wallet that proved it. */
