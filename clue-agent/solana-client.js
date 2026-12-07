@@ -86,6 +86,7 @@ window.clueSolana = {
   /** Whether this visitor's country may trade on World. Reading and sealing takes work everywhere. */
   access: () => own('/api/world/access'),
   async worldChart(ticker, range) { return (await own(`/api/world/market/${encodeURIComponent(ticker)}/chart?range=${encodeURIComponent(range || '1w')}`)).points; },
+  async spot(sym, from) { return (await own(`/api/world/spot?sym=${encodeURIComponent(sym)}&from=${encodeURIComponent(from)}`)).points; },
   async worldBook(ticker) { return (await own(`/api/world/market/${encodeURIComponent(ticker)}/book`)).book; },
   async worldMarket(ticker) { return (await own(`/api/world/market/${encodeURIComponent(ticker)}`)).market; },
   /** Back or fade on World. USDC pays; World routes it to the outcome token in one transaction that the wallet signs. */
