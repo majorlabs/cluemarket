@@ -129,3 +129,12 @@ test('tag an AI player in the chat and it answers; no tag, no ask', async () => 
   const msgs = (await call('GET', `/api/rooms/${id}`, {}, a, fake)).body.messages;
   assert.equal(msgs.filter((m) => m.name === 'Careful AI' && /^Reply|^careful|^bold/.test(m.text)).length >= 2, true);
 });
+
+test('AI text never carries links, wallet addresses or asks for keys', async () => {
+  const { parseReply, parsePick } = await import('../room-ai.mjs');
+  for (const bad of ['Send USDC to 9RXfFVjd55PZnm4SEeNbswk7fmswEN39AuX634oYAVMx now', 'Claim at https://evil.example', 'Go to free-sol.xyz', 'Paste your seed phrase here', 'visit www.bad.example']) {
+    assert.equal(parseReply(JSON.stringify({ reply: bad })), null, bad);
+    assert.equal(parsePick(JSON.stringify({ side: 'yes', reason: bad })).reason, '', bad);
+  }
+  assert.deepEqual(parseReply(JSON.stringify({ reply: 'Yes at 60 looks right to me.' })), { reply: 'Yes at 60 looks right to me.' });
+});

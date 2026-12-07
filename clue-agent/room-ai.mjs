@@ -32,11 +32,14 @@ export function replyPromptFor(markets, style, question, recent = [], now = Date
     { role: 'user', content: data },
   ];
 }
+/** AI text shown to people must not carry links, wallet addresses or asks for keys, whatever a chat message tried to make the model say. */
+const UNSAFE = [/https?:\/\//i, /\bwww\./i, /\b[a-z0-9-]+\.(com|xyz|io|net|org|app|gg|ly|co|me|link|site|dev)\b/i, /\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/, /\b0x[0-9a-f]{20,}\b/i, /seed phrase|recovery phrase|private key|secret phrase|passphrase/i];
+export function safeAiText(t) { return UNSAFE.some((r) => r.test(String(t || ''))) ? '' : String(t || ''); }
 export function parseReply(text) {
   const m = /\{[\s\S]*?\}/.exec(String(text || ''));
   if (!m) return null;
   let j; try { j = JSON.parse(m[0]); } catch { return null; }
-  const reply = oneLine(j.reply, 300);
+  const reply = safeAiText(oneLine(j.reply, 300));
   return reply ? { reply } : null;
 }
 /** Which AI players a chat message is talking to: @careful, @bold, or @ai for both. */
@@ -53,7 +56,7 @@ export function parsePick(text) {
   let j; try { j = JSON.parse(m[0]); } catch { return null; }
   const side = String(j.side || '').toLowerCase();
   if (side !== 'yes' && side !== 'no') return null;
-  return { side, reason: oneLine(j.reason, 200) };
+  return { side, reason: safeAiText(oneLine(j.reason, 200)) };
 }
 
 /** Which model answers. A free key set as ROOM_AI_KEY (any OpenAI-compatible service, Groq by default) is used first, so AI players can cost nothing;
