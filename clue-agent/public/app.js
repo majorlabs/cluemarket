@@ -498,19 +498,55 @@ async function marketsView(qs, stale) {
 // Chance over time, from World's price history, with a range picker.
 function marketChart(m) {
   const S = window.clueSolana, box = el("div", { class: "chart", "aria-live": "polite" }), bar = el("div", { class: "seg chart-range", role: "group", "aria-label": "Time range" });
-  let range = "1w";
-  async function load() {
-    bar.replaceChildren(...[["1d", "1D"], ["1w", "1W"], ["1m", "1M"], ["3m", "3M"]].map(([k, t]) => el("button", { type: "button", "aria-pressed": String(range === k), text: t, onclick: () => { range = k; load(); } })));
-    box.replaceChildren(el("p", { class: "loading", role: "status", text: "Loading…" }));
+  const left = m.closeTime ? m.closeTime - Date.now() / 1000 : Infinity;
+  let range = left < 3 * 3600 ? "1h" : left < 3 * 86400 ? "1d" : "1w";
+  const live = [];
+  async function load(quiet) {
+    bar.replaceChildren(...[["1h", "1H"], ["1d", "1D"], ["1w", "1W"], ["1m", "1M"], ["3m", "3M"]].map(([k, t]) => el("button", { type: "button", "aria-pressed": String(range === k), text: t, onclick: () => { range = k; load(); } })));
+    if (!quiet) box.replaceChildren(el("p", { class: "loading", role: "status", text: "Loading…" }));
     try {
-      const pts = (await S.worldChart(m.ticker, range)).map((x) => ({ t: x.t, p: x.p }));
+      let pts = (await S.worldChart(m.ticker, range)).map((x) => ({ t: x.t, p: x.p }));
       if (!box.isConnected) return;
-      if (pts.length < 2) { box.replaceChildren(el("div", { class: "chart-empty", text: "Not enough trading yet to draw a chart for this range." })); return; }
+      if (pts.length && typeof m.yes === "number") pts = [...pts, { t: Math.floor(Date.now() / 1000), p: m.yes }];
+      if (pts.length < 2 && (range === "1h" || range === "1d")) {
+        try { const now = await S.worldMarket(m.ticker); if (typeof now.yes === "number") live.push({ t: Math.floor(Date.now() / 1000), p: now.yes }); } catch { /* keep what we have */ }
+        if (!box.isConnected) return;
+        if (live.length >= 2) { lineChart(box, live.slice(-200)); return; }
+        box.replaceChildren(el("div", { class: "chart-empty", text: "Watching live. The line starts in a few seconds." })); return;
+      }
+      if (pts.length < 2) { box.replaceChildren(el("div", { class: "chart-empty", text: "The chart fills in as people trade. Try a longer range." })); return; }
       lineChart(box, pts);
-    } catch (e) { box.replaceChildren(el("div", { class: "chart-empty", text: "The chart is not available right now." })); }
+    } catch (e) { if (!quiet) box.replaceChildren(el("div", { class: "chart-empty", text: "The chart is not available right now." })); }
   }
   load();
+  const timer = setInterval(() => { if (!box.isConnected) clearInterval(timer); else if (range === "1h" || range === "1d") load(true); }, 10000);
   return el("section", { class: "card mk-chart" }, el("div", { class: "mk-chart-top" }, el("h2", { text: "Chance of Yes over time" }), bar), box);
+}
+
+// For coin markets (up or down in the next few minutes): the coin's own price since the window opened, against where it started.
+const COINS = { BTC: "Bitcoin", ETH: "Ethereum", SOL: "Solana", XRP: "XRP" };
+function spotCard(m) {
+  const sym = (/^WX(BTC|ETH|SOL|XRP)\d/.exec(m.ticker || "") || [])[1];
+  const ts = [...String(m.rules || "").matchAll(/at (\d{10})/g)].map((x) => Number(x[1]));
+  if (!sym || ts.length < 2) return null;
+  const start = Math.min(...ts), S = window.clueSolana;
+  const box = el("div", { class: "chart", "aria-live": "polite" }, el("p", { class: "loading", role: "status", text: "Loading…" }));
+  const head = el("p", { class: "spot-now" });
+  let dp = 2;
+  const usd = (v) => "$" + v.toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  async function load() {
+    try {
+      const pts = await S.spot(sym, Math.min(start, Math.floor(Date.now() / 1000) - 600));
+      if (!box.isConnected || pts.length < 2) return;
+      const base = (pts.find((x) => x.t >= start) || pts[0]).p, now = pts.at(-1).p, d = now - base;
+      dp = now < 10 ? 4 : 2;
+      head.replaceChildren(el("b", { text: `${COINS[sym]} ${usd(now)}` }), " ", el("span", { class: d >= 0 ? "pos" : "neg", text: `${d >= 0 ? "▲ up" : "▼ down"} ${usd(Math.abs(d))} since the start` }));
+      lineChart(box, pts, { fmt: usd, base, startT: start });
+    } catch { if (box.isConnected && !box.querySelector("svg")) box.replaceChildren(el("div", { class: "chart-empty", text: "The live price is not available right now." })); }
+  }
+  load();
+  const timer = setInterval(() => { if (!box.isConnected) clearInterval(timer); else load(); }, 10000);
+  return el("section", { class: "card mk-chart" }, el("div", { class: "mk-chart-top" }, el("h2", { text: `${COINS[sym]} price, live` })), head, box, el("p", { class: "muted small", text: "The dashed line is the price when this window opened. Up wins if the price ends at or above it." }));
 }
 
 // Live prices: the best price to buy and to sell each side, with how many shares are on offer.
@@ -591,7 +627,7 @@ async function marketPageView(ticker, stale, qs = new URLSearchParams()) {
     el("label", { class: "take-field" }, el("span", { text: "Amount in dollars" }), amount), el("div", { class: "take-field" }, el("span", { text: "How you pay" }), payPicker(st, drawBuy).box),
     summary, funds, buyBtn, status, geo,
     el("div", { class: "take-actions" }, el("a", { class: "btn small", href: `#/take?m=${encodeURIComponent(m.ticker)}`, text: "Make a take on this" }), el("a", { class: "btn small", href: `#/ask?m=${encodeURIComponent(m.ticker)}&q=${encodeURIComponent(m.title)}`, text: "Research it" }))) : null;
-  app.replaceChildren(crumb, head, ...(open ? [marketChart(m)] : []), el("div", { class: "mk-cols" }, el("div", null, ...kids(buy, pc.box, posBox, open ? marketBookCard(m) : null)), takesBox));
+  app.replaceChildren(crumb, head, ...(open ? kids(spotCard(m), marketChart(m)) : []), el("div", { class: "mk-cols" }, el("div", null, ...kids(buy, pc.box, posBox, open ? marketBookCard(m) : null)), takesBox));
   drawBuy();
   S.access().then((a) => { st.allowed = !!a.allowed; if (!a.allowed) geo.textContent = a.reason === "unknown" ? "Play with practice money below. Real trading turns on once we can confirm your country." : "Read, research and make takes here. Real trading follows World's country list."; drawBuy(); }).catch(() => {});
   api(`/api/takes?market=${encodeURIComponent(m.ticker)}`).then((d) => { if (!stale()) takesBox.replaceChildren(el("h2", { text: "Takes on this market" }), ...(d.takes.length ? d.takes.slice(0, 8).map(takeCard) : [el("p", { class: "muted", text: "No takes yet. Be the first to seal one." })])); }).catch(() => { takesBox.remove(); });
@@ -1214,21 +1250,26 @@ let geoPromise = null, ordersConfigCache = null, lastSpend = "50";   // lastSpen
 
 
 /* SVG line chart with hover read-out */
-function lineChart(box, pts) {
+function lineChart(box, pts, o = {}) {
+  const fmt = o.fmt || pct;
   const W = Math.round(Math.min(1100, Math.max(340, box.clientWidth || 760))), H = box.clientWidth > 600 ? 200 : 240, padL = 8, padR = 44, padT = 10, padB = 22;
   const ps = pts.map((x) => x.p);
-  const lo = Math.max(0, Math.floor((Math.min(...ps) - 0.03) * 20) / 20), hi = Math.min(1, Math.ceil((Math.max(...ps) + 0.03) * 20) / 20);
+  if (o.base !== undefined) ps.push(o.base);
+  const span = Math.max(...ps) - Math.min(...ps) || Math.max(...ps) * 0.001 || 1;
+  const lo = o.fmt ? Math.min(...ps) - span * 0.1 : Math.max(0, Math.floor((Math.min(...ps) - 0.03) * 20) / 20), hi = o.fmt ? Math.max(...ps) + span * 0.1 : Math.min(1, Math.ceil((Math.max(...ps) + 0.03) * 20) / 20);
   const t0 = pts[0].t, t1 = pts.at(-1).t;
   const X = (t) => padL + ((t - t0) / (t1 - t0 || 1)) * (W - padL - padR);
   const Y = (p) => padT + (1 - (p - lo) / (hi - lo || 1)) * (H - padT - padB);
   const ns = "http://www.w3.org/2000/svg";
   const s = (tag, a) => { const n = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); return n; };
-  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Price history from ${pct(pts[0].p)} to ${pct(pts.at(-1).p)}` });
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Price history from ${fmt(pts[0].p)} to ${fmt(pts.at(-1).p)}` });
   for (let i = 0; i <= 3; i++) {
     const v = lo + ((hi - lo) * i) / 3, y = Y(v);
     svg.append(s("line", { x1: padL, x2: W - padR, y1: y, y2: y, stroke: "var(--line)", "stroke-width": 1 }));
-    const t = s("text", { x: W - padR + 6, y: y + 4, fill: "var(--faint)", "font-size": 12 }); t.textContent = pct(v); svg.append(t);
+    const t = s("text", { x: W - padR + 6, y: y + 4, fill: "var(--faint)", "font-size": 12 }); t.textContent = o.fmt ? "" : pct(v); svg.append(t);
   }
+  if (o.base !== undefined) svg.append(s("line", { x1: padL, x2: W - padR, y1: Y(o.base), y2: Y(o.base), stroke: "var(--faint)", "stroke-width": 1.5, "stroke-dasharray": "6 5" }));
+  if (o.startT && o.startT > t0) svg.append(s("line", { x1: X(o.startT), x2: X(o.startT), y1: padT, y2: H - padB, stroke: "var(--line)", "stroke-width": 1 }));
   const d = pts.map((x, i) => `${i ? "L" : "M"}${X(x.t).toFixed(1)},${Y(x.p).toFixed(1)}`).join("");
   svg.append(s("path", { d: `${d}L${X(t1)},${H - padB}L${X(t0)},${H - padB}Z`, fill: "var(--brand)", opacity: 0.08 }));
   svg.append(s("path", { d, fill: "none", stroke: "var(--brand)", "stroke-width": 2.2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
@@ -1241,7 +1282,7 @@ function lineChart(box, pts) {
     const t = t0 + (((e.clientX - r.left) / r.width) * W - padL) / (W - padL - padR) * (t1 - t0);
     let best = pts[0]; for (const x of pts) if (Math.abs(x.t - t) < Math.abs(best.t - t)) best = x;
     dot.setAttribute("cx", X(best.t)); dot.setAttribute("cy", Y(best.p)); dot.setAttribute("visibility", "visible");
-    tip.hidden = false; tip.textContent = `${pct(best.p, 1)} · ${new Date(best.t * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+    tip.hidden = false; tip.textContent = `${o.fmt ? fmt(best.p) : pct(best.p, 1)} · ${new Date(best.t * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
     tip.style.left = `${Math.min(Math.max((X(best.t) / W) * 100, 12), 88)}%`;
   });
   svg.addEventListener("pointerleave", () => { dot.setAttribute("visibility", "hidden"); tip.hidden = true; });

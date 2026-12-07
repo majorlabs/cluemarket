@@ -13,6 +13,7 @@ export const RESTRICTED = new Set(['US', 'UM', 'AU', 'BY', 'BE', 'BI', 'CF', 'CU
 
 const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const TICKER = /^[A-Z0-9][A-Z0-9-]{2,80}$/;
+const SPOT = new Set(['BTC', 'ETH', 'SOL', 'XRP']);
 
 /** Who may trade. The country comes from the host's own header, and an unknown country is treated as blocked. */
 export function access(headers) {
@@ -69,7 +70,7 @@ export function normalizeHistory(d) {
   return pts.sort((a, b) => a.t - b.t);
 }
 // World allows steps of 1, 5, 15, 60, 300, 900 or 3600 seconds.
-const RANGES = { '1d': [86400, 300], '1w': [7 * 86400, 3600], '1m': [30 * 86400, 3600], '3m': [90 * 86400, 3600] };
+const RANGES = { '1h': [3600, 60], '1d': [86400, 300], '1w': [7 * 86400, 3600], '1m': [30 * 86400, 3600], '3m': [90 * 86400, 3600] };
 
 export function normalizeEvent(e) {
   return { ticker: e.ticker, title: e.title, subtitle: e.subtitle || '', image: e.imageUrl || null, category: e.category || '', volume: num(e.volume) || 0, markets: (e.markets || []).map((m) => normalizeMarket(m, e)).filter((m) => m.status === 'active' && m.yes && m.no && m.yesMint) };
@@ -212,7 +213,20 @@ export async function worldRoute(req, res, url, { json, getBody }, env = process
       const range = RANGES[url.searchParams.get('range')] ? url.searchParams.get('range') : '1w';
       const [span, step] = RANGES[range], end = Math.floor(Date.now() / 1000 / step) * step;
       const q = new URLSearchParams({ startTs: String(end - span), endTs: String(end), resolution: String(step) });
-      json(res, 200, { range, points: normalizeHistory(await meta(`/api/v1/market/${encodeURIComponent(t)}/percentage-history?${q}`, env, 60000)) }); return true;
+      json(res, 200, { range, points: normalizeHistory(await meta(`/api/v1/market/${encodeURIComponent(t)}/percentage-history?${q}`, env, range === '1h' ? 15000 : 60000)) }); return true;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/world/spot') {
+      const sym = String(url.searchParams.get('sym') || '').toUpperCase(), now = Math.floor(Date.now() / 1000);
+      if (!SPOT.has(sym)) { json(res, 400, { error: 'Unknown coin.' }); return true; }
+      const from = Math.max(now - 6 * 3600, Math.min(now - 120, Number(url.searchParams.get('from')) || now - 3600));
+      const key = `spot:${sym}:${Math.floor(from / 60)}`, hit = cache.get(key);
+      if (hit && Date.now() - hit.t < 10000) { json(res, 200, { sym, points: hit.v }); return true; }
+      const q = new URLSearchParams({ granularity: '60', start: new Date(from * 1000).toISOString(), end: new Date(now * 1000).toISOString() });
+      const r = await fetch(`https://api.exchange.coinbase.com/products/${sym}-USD/candles?${q}`, { signal: AbortSignal.timeout(8000) });
+      const rows = await r.json().catch(() => null);
+      if (!r.ok || !Array.isArray(rows)) { json(res, 502, { error: 'The coin price is not available right now.' }); return true; }
+      const points = rows.filter((x) => Array.isArray(x) && x[4] > 0).map((x) => ({ t: Number(x[0]), p: Number(x[4]) })).sort((a, b) => a.t - b.t).slice(-400);
+      cache.set(key, { t: Date.now(), v: points }); json(res, 200, { sym, points }); return true;
     }
     const m = url.pathname.match(/^\/api\/world\/market\/([A-Za-z0-9-]+)$/);
     if (req.method === 'GET' && m) {
