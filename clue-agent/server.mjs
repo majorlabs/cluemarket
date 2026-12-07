@@ -40,7 +40,7 @@ const keepAlive=(p)=>{try{waitUntil(p);}catch{/* not running on a host that supp
 const JOB_TIMEOUT_MS=10*60000;
 const sweepJobs=()=>store.run("UPDATE research_jobs SET status='failed', code=504, error=? WHERE status='running' AND started_at<?",'The research took too long and was stopped. Please try again.',Date.now()-JOB_TIMEOUT_MS).catch(()=>{});
 const NO_RESEARCH_YET='Started from a forecast. No research has been run yet.';
-const ASSET_TYPES={'/assets/clue-mark.jpg':'image/jpeg','/assets/clue-board.jpg':'image/jpeg','/assets/clue-mark.svg':'image/svg+xml','/assets/clue-mark-on-dark.svg':'image/svg+xml','/assets/favicon-32.png':'image/png','/assets/apple-touch-icon-180.png':'image/png','/assets/og-1200x630.png':'image/png'};
+const ASSET_TYPES={'/assets/clue-mark.jpg':'image/jpeg','/assets/clue-board.jpg':'image/jpeg','/assets/clue-mark.svg':'image/svg+xml','/assets/clue-mark-on-dark.svg':'image/svg+xml','/assets/favicon-32.png':'image/png','/assets/apple-touch-icon-180.png':'image/png','/assets/og-1200x630.png':'image/png','/assets/ai-claude.svg':'image/svg+xml','/assets/ai-openai.svg':'image/svg+xml'};
 const headers = {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const json = (res, code, body) => { res.writeHead(code, headers); res.end(JSON.stringify(body)); };
 async function getBody(req) { let value = ''; for await (const chunk of req) { value += chunk; if (value.length > 65536) throw Object.assign(new Error('Request too large.'),{status:413}); } try { return JSON.parse(value || '{}'); } catch { throw Object.assign(new Error('Request body must be valid JSON.'),{status:400}); } }
