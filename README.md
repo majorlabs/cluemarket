@@ -120,7 +120,7 @@ The design keeps the dangerous parts small. Every order, seal and reply is signe
 
 **Languages.** The product is Node.js and JavaScript, and the take seal is a memo on Solana, so there is no on-chain program to write. A Rust (Anchor) program would only make sense for something new, such as holding funds when someone backs a take.
 
-To report a vulnerability, follow [SECURITY.md](SECURITY.md). The earlier reviews are in [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
+To report a vulnerability, follow [SECURITY.md](SECURITY.md). The security review is in [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
 
 ## Use Clue from your AI agent
 
@@ -225,7 +225,7 @@ Settings (names only; never commit values):
 ├── docs/
 │   ├── AUDIT.md             the audit: tools, findings, fixes, what remains
 │   ├── SOLANA_PLAN.md       what was built for this hackathon, what is tested and what is not
-│   ├── SECURITY_REVIEW.md   earlier security reviews
+│   ├── SECURITY_REVIEW.md   security review
 │   └── images/              screenshots used in this README
 ├── CONTRIBUTING.md
 ├── SECURITY.md

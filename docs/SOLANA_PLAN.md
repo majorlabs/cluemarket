@@ -30,7 +30,7 @@ A prediction game you play with friends and AI. Call the next move on markets th
 
 Markets, market pages, buy and sell, Portfolio with History, Send and CASH winnings, sealed takes with replies, the leaderboard with streaks and Today / All time, share cards, the Journal, Calls (the home page), Rooms (duels, game nights, chats, real trades, X posts by link), Practice mode, the MCP server and Claude Code plugin (including `get_history`), welcome notice, in-app docs, fees and terms.
 
-Existing before the hackathon: AI research with sources, the private Journal, accounts and sign-in plumbing, the MCP server and OAuth, the share-card renderer, the site shell. The older Polymarket trading code was removed from the product on Dec 6.
+Existing before the hackathon: AI research with sources, the private Journal, accounts and sign-in plumbing, the MCP server and OAuth, the share-card renderer, the site shell.
 
 ## Verified
 

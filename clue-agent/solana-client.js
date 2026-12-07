@@ -3,21 +3,13 @@
 import { Connection, PublicKey, TransactionMessage, VersionedTransaction, TransactionInstruction, SystemProgram } from '@solana/web3.js';
 import * as practice from './practice.mjs';
 import { checkSend, transferCheckedData, maxSend, SOL_RESERVE } from './send.mjs';
-import { JUPITER, MEMO_PROGRAM, buyOrderBody, orderFromResponse, sealMemo, takeRecord, marketPrices, jupiterMarketId, edge, payoutIfRight, MIN_ORDER_USD } from './solana-take.mjs';
+import { MEMO_PROGRAM, sealMemo, takeRecord, edge, payoutIfRight, MIN_ORDER_USD } from './solana-take.mjs';
 
 // The free Solana RPC refuses browser traffic with a 403, so the default is a public one that accepts it. Swap in your own with configure({ rpc }).
-const state = { rpc: 'https://solana-rpc.publicnode.com', jupKey: '' };
+const state = { rpc: 'https://solana-rpc.publicnode.com' };
 // The person's wallet: the Solana wallet Privy made for them (or the Phantom/Solflare they connected through Privy), else Solflare in the browser.
 const provider = () => window.cluePrivySolana || window.solflare || (window.solana && window.solana.isSolflare ? window.solana : null);
 const conn = () => new Connection(state.rpc, 'confirmed');
-const headers = () => ({ 'Content-Type': 'application/json', ...(state.jupKey ? { 'x-api-key': state.jupKey } : {}) });
-const jup = async (path, init) => {
-  const r = await fetch(JUPITER + path, { ...init, headers: { ...headers(), ...(init && init.headers) } });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.message || j.error || `Jupiter said ${r.status}`);
-  return j;
-};
-
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const b58 = (bytes) => { let n = 0n; for (const b of bytes) n = n * 256n + BigInt(b); let s = ''; while (n > 0n) { s = B58[Number(n % 58n)] + s; n /= 58n; } for (const b of bytes) { if (b === 0) s = '1' + s; else break; } return s; };
 const cleanComment = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
@@ -80,10 +72,6 @@ window.clueSolana = {
     if (!p.publicKey) await p.connect();
     return String(p.publicKey);
   },
-  async market(id) {
-    const m = await jup(`/markets/${encodeURIComponent(jupiterMarketId(id))}`);
-    return { market: m, prices: marketPrices(m) };
-  },
   /** Writes the sealed take on-chain as a memo and returns the signature. */
   async seal(input) {
     const rec = takeRecord(input);
@@ -94,16 +82,6 @@ window.clueSolana = {
     const ix = new TransactionInstruction({ keys: [{ pubkey: owner, isSigner: true, isWritable: false }], programId: new PublicKey(MEMO_PROGRAM), data: new TextEncoder().encode(await sealMemo(rec)) });
     const msg = new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions: [ix] }).compileToV0Message();
     return { record: rec, signature: await sendSigned(new VersionedTransaction(msg)) };
-  },
-  /** Back (side matches the take) or fade (opposite side) with a real order. The person approves it in the wallet. */
-  async order({ marketId, isYes, usd }) {
-    const p = provider();
-    if (!p) throw new Error('Sign in to continue.');
-    const body = buyOrderBody({ owner: String(p.publicKey), marketId, isYes, usd });
-    const o = orderFromResponse(await jup('/orders', { method: 'POST', body: JSON.stringify(body) }));
-    const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(o.transaction), (c) => c.charCodeAt(0)));
-    const signature = await sendSigned(tx);
-    return { signature, orderPubkey: o.orderPubkey, positionPubkey: o.positionPubkey };
   },
   /** Whether this visitor's country may trade on World. Reading and sealing takes work everywhere. */
   access: () => own('/api/world/access'),
@@ -245,5 +223,4 @@ window.clueSolana = {
     const out = await p.signMessage(new TextEncoder().encode(text), 'utf8');
     return { wallet: String(p.publicKey), signature: b58(out && out.signature ? out.signature : out) };
   },
-  async orderStatus(orderPubkey) { return jup(`/orders/status/${encodeURIComponent(orderPubkey)}`); },
 };
