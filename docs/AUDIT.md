@@ -41,3 +41,17 @@ This is the record of the audit of the Solana build: what was run, what it found
 - Solana wallets sign with Ed25519. A large quantum computer could in theory break that scheme. None exists today, and the signature scheme is chosen by Solana and by the wallets, not by Clue.
 - Clue's own cryptography is the SHA-256 seal of a take. Quantum attacks only weaken a hash slightly, so it stays safe.
 - Clue uses no custom cryptography. Every signature is made by the person's own wallet and every hash is from the platform's standard library, so when Solana and wallets move to post-quantum signatures, Clue follows without a redesign. Clue does not claim to be "quantum-safe".
+
+## Re-scan of Calls, Rooms, Practice and Send (Dec 7, 2026)
+
+The Dec 6 audit predates these features, so they were checked again. Only a local copy was tested.
+
+| Check | Tool | Result |
+| --- | --- | --- |
+| Code weaknesses | Semgrep, JavaScript, Node.js, secrets and OWASP Top Ten rule sets (107 rules) over `rooms.mjs`, `practice.mjs`, `send.mjs`, `takes.mjs`, `world.mjs`, `server.mjs` and `public/app.js` | 0 findings |
+| Style and security lint | ESLint with `eslint-plugin-security` | Clean |
+| Known-vulnerable packages | `npm audit --omit=dev` | The same 7 as before (3 low, 4 moderate), no new ones |
+| Rooms abuse probe | A script sending garbage JSON, a 400 KB body, a bad room kind, unknown, path-traversal and SQL-looking room ids, a missing identity, a script tag as a room title, a 5,000-character message, 60 messages in a row, a call on a market not in the room, and a made-up trade signature | No crashes and no stack traces. Bad input got 400, 404 or 413. Requests from another origin got 403. The script tag was not echoed into the shared page. Messages are capped at 400 characters and flooding was stopped with 429 after 19. A call or trade on a market outside the room was refused. The server stayed up |
+| Tests | `node --test` | 160 tests, 159 pass, 1 skipped by design (includes the room end to end, reading a trade off a transaction and refusing the wrong wallet) |
+
+Not done: ZAP and Lighthouse were not re-run on these pages, and a real-money room trade has not been exercised against World from an allowed country.

@@ -93,7 +93,7 @@ Money is never pooled. Every trade goes from the person's own wallet to World, w
 
 ## Quality and security
 
-The Solana build was audited on Dec 6 using open-source tools. The full record, with what each tool found and what was fixed, is in [docs/AUDIT.md](docs/AUDIT.md). The scanner results below are from that audit. **Added after it:** Calls, Rooms, Practice mode and Send. They are covered by unit tests (including a room end to end, reading a trade off a transaction, and refusing a trade from the wrong wallet) and by browser runs, but the scanners have not been run over them again.
+The Solana build was audited on Dec 6 using open-source tools. The full record, with what each tool found and what was fixed, is in [docs/AUDIT.md](docs/AUDIT.md). The scanner results below are from that audit. **Added after it:** Calls, Rooms, Practice mode and Send. They are covered by unit tests (including a room end to end, reading a trade off a transaction, and refusing a trade from the wrong wallet) and by browser runs, and a Dec 7 re-scan of them (Semgrep, lint, package audit, a Rooms abuse probe) found nothing new; ZAP and Lighthouse were not re-run, see [docs/AUDIT.md](docs/AUDIT.md).
 
 | Check | Tool | Result |
 | --- | --- | --- |
