@@ -11,6 +11,11 @@ let user = null;
 let navToken = 0;
 
 /* ---------- helpers ---------- */
+// Empty slots (null, undefined, false) never show up on the page as text.
+for (const k of ["append", "prepend", "replaceChildren"]) {
+  const orig = Element.prototype[k];
+  Element.prototype[k] = function (...a) { return orig.apply(this, a.filter((x) => x != null && x !== false)); };
+}
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
   if (attrs) for (const [k, v] of Object.entries(attrs)) {
@@ -1746,7 +1751,7 @@ async function roomView(id, stale, qs) {
   const head = el("div", { class: "room-head" }), joinBox = el("section", { class: "card room-join" }), postBox = el("div"), mkList = el("div", { class: "calls-list" }),
     board = el("section", { class: "card side-card" }), chat = el("section", { class: "card room-chat" }), pickBox = el("div");
   const msgs = el("div", { class: "room-msgs", role: "log", "aria-live": "polite" });
-  const say = el("input", { type: "text", maxlength: "400", placeholder: "Say something", "aria-label": "Message", autocomplete: "off" });
+  const say = el("input", { class: "inp", type: "text", maxlength: "400", placeholder: "Say something", "aria-label": "Message", autocomplete: "off" });
   const status = el("p", { class: "take-status", role: "status" });
   const flash = (t, bad) => { status.textContent = t || ""; status.classList.toggle("bad", !!bad); };
   let skew = 0;
