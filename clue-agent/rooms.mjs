@@ -6,7 +6,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { allow, USDC_MINT } from './world.mjs';
 import { verifyWalletSignature } from './takes.mjs';
-import { AI_PLAYERS, isAiKey, aiPlayer, askModel, provider, dailyAsks, askCostUsd } from './room-ai.mjs';
+import { AI_PLAYERS, isAiKey, aiPlayer, askModel, taggedAi, provider, dailyAsks, askCostUsd } from './room-ai.mjs';
 
 export const LIMITS = { members: 50, markets: 12, messages: 500, title: 80, name: 24, text: 400 };
 const TICKER = /^[A-Z0-9-]{3,80}$/;
@@ -256,6 +256,22 @@ export async function roomsRoute(req, res, url, { json, getBody, store, market, 
       if (!text) return json(res, 400, { error: 'Write something.' }), true;
       if (Number((await store.get('SELECT count(*) AS n FROM room_messages WHERE room_id=?', id)).n) >= LIMITS.messages) return json(res, 409, { error: 'This chat is full.' }), true;
       await store.run('INSERT INTO room_messages (id, room_id, mkey, text, made_at) VALUES (?,?,?,?,?)', randomBytes(6).toString('hex'), id, key, text, nowIso());
+      // Tag an AI player (@careful, @bold or @ai) and it answers in the chat.
+      const tagged = isAiKey(key) ? [] : taggedAi(text);
+      if (tagged.length && (await asksLeft()) > 0) {
+        const members = await store.all('SELECT mkey AS key, name FROM room_members WHERE room_id=?', id);
+        const who = tagged.filter((k) => members.some((x) => x.key === k)).slice(0, Math.min(2, await asksLeft()));
+        if (who.length) {
+          const markets = (await Promise.all(tickers.map((t) => live(t)))).filter(Boolean);
+          const names = Object.fromEntries(members.map((x) => [x.key, x.name]));
+          const recent = (await store.all('SELECT mkey AS key, text FROM room_messages WHERE room_id=? ORDER BY made_at DESC LIMIT 8', id)).reverse().map((x) => ({ name: names[x.key] || '?', text: x.text }));
+          await Promise.all(who.map(() => chargeAsk()));
+          await Promise.all(who.map(async (k) => {
+            const r = await ask({ markets, style: aiPlayer(k).style, question: text, recent });
+            if (r && r.reply) await store.run('INSERT INTO room_messages (id, room_id, mkey, text, made_at) VALUES (?,?,?,?,?)', randomBytes(6).toString('hex'), id, k, r.reply, nowIso());
+          }));
+        }
+      }
       return json(res, 201, { ok: true }), true;
     }
     if (req.method === 'POST' && action === 'markets') {
