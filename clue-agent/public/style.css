@@ -1262,7 +1262,7 @@ a.who:hover{border-color:var(--brand)}
 .who .pill{margin-left:6px;padding:1px 7px;font-size:11px}
 .call-row .pill{margin-left:4px;padding:1px 7px;font-size:11px}
 
-/* ---------- World-inspired polish: icon tab bar, "Use with" pill, tight phone header, scroll reveal ---------- */
+/* ---------- phone polish: icon tab bar, "Use with" pill, tight phone header, scroll reveal ---------- */
 .main-nav .nav-ic{display:none}
 .use-with{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px;padding:7px 8px 7px 14px;border-radius:999px;border:1px solid var(--line-strong);
   background:linear-gradient(120deg,var(--brand-wash),rgba(16,163,127,.08),rgba(217,119,87,.1));background-size:200% 200%;animation:uw-bg 8s ease-in-out infinite;white-space:nowrap;flex:none}
