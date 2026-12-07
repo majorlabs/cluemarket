@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, createVerify } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { Keypair, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, TransactionInstruction } from '@solana/web3.js';
-import { canonicalize, authorizationSignature, checkOrder, placeOrder, turnOn, turnOff, status, privySign } from '../agent-trade.mjs';
+import { readFile } from 'node:fs/promises';
+import { canonicalize, authorizationSignature, checkOrder, parseTransaction, placeOrder, turnOn, turnOff, status, privySign } from '../agent-trade.mjs';
 import { USDC_MINT } from '../world.mjs';
 
 const ROUTER = new PublicKey('DF1ow4tspfHX9JwWJsAb9epbkA8hmpSEAtxXy1V27QBH'), BUDGET = new PublicKey('ComputeBudget111111111111111111111111111111');
@@ -127,4 +128,20 @@ test('limits must be sensible, and turning off removes the permission record', a
 
 test('Privy signing is refused when it is not configured', async () => {
   await assert.rejects(privySign({ walletId: 'walletid123', transaction: 'AAAA', env: {} }), /not switched on/);
+});
+
+test('the order reader agrees with the Solana library on accounts, signers and instructions', () => {
+  const p = parseTransaction(goodTx());
+  assert.equal(p.keys[0], wallet.publicKey.toBase58()); assert.equal(p.header.required, 1);
+  assert.deepEqual(p.instructions.map((x) => x.program), [BUDGET.toBase58(), ROUTER.toBase58()]);
+  assert.deepEqual([...p.instructions[1].data], [1, 2, 3]);
+  assert.throws(() => parseTransaction('AAAA'));
+});
+
+// @solana/web3.js crashed every API route on Vercel (ERR_REQUIRE_ESM from a package it depends on). Keep it out of server files.
+test('server files do not import @solana/web3.js', async () => {
+  for (const f of ['agent-trade.mjs', 'mcp.mjs', 'world.mjs', 'server.mjs', 'rooms.mjs', 'takes.mjs', 'send.mjs', 'privy-auth.mjs']) {
+    const src = await readFile(new URL('../' + f, import.meta.url), 'utf8');
+    assert.equal(/from\s+['"]@solana\/web3\.js['"]|require\(['"]@solana\/web3\.js['"]\)/.test(src), false, f);
+  }
 });

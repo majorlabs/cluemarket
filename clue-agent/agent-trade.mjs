@@ -13,7 +13,6 @@
 //   - the person was in a country where World allows trading when they turned this on
 // Selling pays out to the same wallet. Nothing here can send money to another address.
 import { createPrivateKey, sign as edsign } from 'node:crypto';
-import { VersionedTransaction } from '@solana/web3.js';
 import { WORLD, USDC_MINT, orderQuery } from './world.mjs';
 
 export const PRIVY_API = 'https://api.privy.io';
@@ -21,6 +20,32 @@ const COMPUTE_BUDGET = 'ComputeBudget111111111111111111111111111111';
 const WORLD_ROUTER = 'DF1ow4tspfHX9JwWJsAb9epbkA8hmpSEAtxXy1V27QBH';
 const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
 const MAX_ORDER_CAP = 500, MAX_DAY_CAP = 2000;     // the most a person can ever set, in dollars
+// The server reads an order itself instead of importing @solana/web3.js: that library pulls in a package that crashes on
+// Vercel's Node (ERR_REQUIRE_ESM), which took every API route down once. A test keeps it out of the server's files.
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const base58 = (bytes) => {
+  let n = 0n; for (const b of bytes) n = n * 256n + BigInt(b);
+  let out = ''; while (n > 0n) { out = B58[Number(n % 58n)] + out; n /= 58n; }
+  for (const b of bytes) { if (b === 0) out = '1' + out; else break; }
+  return out;
+};
+/** Reads a Solana transaction (legacy or v0): who must sign, the account list and each instruction's program and data. */
+export function parseTransaction(b64) {
+  const buf = Buffer.from(String(b64), 'base64'); let i = 0;
+  const need = (n) => { if (i + n > buf.length) throw new Error('short'); };
+  const byte = () => { need(1); return buf[i++]; };
+  const short = () => { let v = 0, shift = 0; for (let k = 0; k < 3; k++) { const b = byte(); v |= (b & 0x7f) << shift; if (!(b & 0x80)) return v; shift += 7; } throw new Error('long'); };
+  const take = (n) => { need(n); const out = buf.subarray(i, i + n); i += n; return out; };
+  take(64 * short());                                   // signatures
+  if (buf[i] & 0x80) { if ((buf[i] & 0x7f) !== 0) throw new Error('version'); i++; }
+  const header = { required: byte(), readonlySigned: byte(), readonlyUnsigned: byte() };
+  const keys = Array.from({ length: short() }, () => base58(take(32)));
+  take(32);                                             // recent blockhash
+  const instructions = Array.from({ length: short() }, () => { const program = keys[byte()]; take(short()); return { program, data: take(short()) }; });
+  if (!keys.length || instructions.some((x) => !x.program)) throw new Error('keys');
+  return { keys, header, instructions };
+}
+
 const fail = (message, status = 400) => Object.assign(new Error(message), { toolError: true, status });
 
 export function config(env = process.env) {
@@ -74,16 +99,14 @@ export async function privySign({ walletId, transaction, env = process.env, fetc
 /** Throws unless this is a plain World order paid for by `wallet`. Returns a short description of what it holds. */
 export function checkOrder(transaction, { wallet }) {
   let tx;
-  try { tx = VersionedTransaction.deserialize(Buffer.from(transaction, 'base64')); } catch { throw fail('World sent an order Clue could not read. Nothing was signed.'); }
-  const keys = tx.message.staticAccountKeys.map(String);
-  if (keys[0] !== wallet) throw fail('That order is not for your wallet. Nothing was signed.');
-  if (tx.message.header.numRequiredSignatures > 2) throw fail('That order asks for too many signatures. Nothing was signed.');
+  try { tx = parseTransaction(transaction); } catch { throw fail('World sent an order Clue could not read. Nothing was signed.'); }
+  if (tx.keys[0] !== wallet) throw fail('That order is not for your wallet. Nothing was signed.');
+  if (tx.header.required > 2) throw fail('That order asks for too many signatures. Nothing was signed.');
   const programs = [];
-  for (const ix of tx.message.compiledInstructions) {
-    const program = keys[ix.programIdIndex];
-    programs.push(program);
-    if (program === COMPUTE_BUDGET || program === WORLD_ROUTER) continue;
-    if (program === ATA_PROGRAM && (ix.data[0] === 0 || ix.data[0] === 1)) continue;     // opening a token account
+  for (const ix of tx.instructions) {
+    programs.push(ix.program);
+    if (ix.program === COMPUTE_BUDGET || ix.program === WORLD_ROUTER) continue;
+    if (ix.program === ATA_PROGRAM && (ix.data[0] === 0 || ix.data[0] === 1)) continue;     // opening a token account
     throw fail('That order does more than trade, so Clue did not sign it. Use the link to approve it yourself.');
   }
   if (!programs.includes(WORLD_ROUTER)) throw fail('That does not look like a World order. Nothing was signed.');
