@@ -1592,8 +1592,8 @@ async function callsView(stale) {
 
   const drawFilters = () => {
     const cats = ["", ...new Set(st.markets.map((m) => m.category).filter(Boolean))];
-    filters.replaceChildren(
-      cats.length > 2 ? el("div", { class: "seg", role: "group", "aria-label": "Category" }, ...cats.map((c) => el("button", { type: "button", "aria-pressed": String(st.cat === c), text: c ? c[0].toUpperCase() + c.slice(1) : "All", onclick: () => { st.cat = c; drawFilters(); draw(); } }))) : null);
+    filters.replaceChildren(...[
+      cats.length > 2 ? el("div", { class: "seg", role: "group", "aria-label": "Category" }, ...cats.map((c) => el("button", { type: "button", "aria-pressed": String(st.cat === c), text: c ? c[0].toUpperCase() + c.slice(1) : "All", onclick: () => { st.cat = c; drawFilters(); draw(); } }))) : null].filter(Boolean));
   };
 
   const row = (m) => {
@@ -1651,13 +1651,11 @@ async function callsView(stale) {
     el("div", { class: "calls-hero" },
       el("p", { class: "eyebrow", text: "Clue Markets" }),
       el("h1", { text: "A prediction game you play with friends and AI." }),
-      el("p", { class: "muted", text: "Pick a live market, send a link, and everyone calls a side. Two AI players join and say why. When the market ends the scoreboard shows who read it right, and a new round is already open. Every call is sealed on Solana before the result." }),
+      el("p", { class: "muted lead", text: "Pick a live market, send a link, and everyone calls a side. Two AI players join in. Trade the outcome for real if you want, then see who read it right." }),
       el("div", { class: "landing-actions" },
-        el("button", { class: "btn primary", type: "button", text: "Game night", onclick: () => { const ev = eventsFrom(st.markets); if (!ev.length) { alert("No matches are on in the next day. Try an open room, or challenge a friend on any market below."); return; } startRoomDialog({ mode: "night", markets: ev }); } }),
-        el("button", { class: "btn", type: "button", text: "Open a room", onclick: () => startRoomDialog({ mode: "chat" }) }),
-        el("a", { class: "btn", href: "#/practice", text: "Practice money" }),
-        el("a", { class: "btn", href: "#/leaders", text: "Leaderboard" })),
-      el("p", { class: "muted small", text: "Play with friends: tap Challenge a friend on any market, or start a game night or room. Joining takes a name, no wallet." })),
+        el("button", { class: "btn primary", type: "button", text: "Start a game night", onclick: () => { const ev = eventsFrom(st.markets); if (!ev.length) { startRoomDialog({ mode: "chat" }); return; } startRoomDialog({ mode: "night", markets: ev }); } }),
+        el("button", { class: "btn", type: "button", text: "Open a room", onclick: () => startRoomDialog({ mode: "chat" }) })),
+      el("p", { class: "hero-links" }, el("a", { href: "#/practice", text: "Practice with $1,000" }), el("span", { "aria-hidden": "true", text: "·" }), el("a", { href: "#/leaders", text: "See the leaderboard" }))),
     strip, filters, list);
   drawStrip(); drawFilters();
   loadMarkets();
@@ -2038,3 +2036,13 @@ async function duelLink(ticker, qs) {
     startRoomDialog({ mode: "duel", market: m, side: qs && qs.get("side") === "no" ? "no" : "yes" });
   } catch (e) { app.replaceChildren(el("div", { class: "card empty" }, el("h2", { text: "Could not open the duel" }), el("p", { class: "muted", text: e.message }), el("a", { class: "btn primary", href: "#/", text: "Back to Calls" }))); }
 }
+
+/* Cards slide in as they scroll into view. */
+(() => {
+  if (!("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -6% 0px" });
+  const SEL = ".call-row,.card,.take,.lb-row,.mk-card,.foot-in";
+  const watch = (root) => root.querySelectorAll?.(SEL).forEach((n) => { if (!n.classList.contains("rv") && n.getBoundingClientRect().top > innerHeight) { n.classList.add("rv"); io.observe(n); } });
+  const start = () => { watch(document); new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 && (n.matches?.(SEL) ? watch(n.parentNode) : watch(n))))).observe(document.body, { childList: true, subtree: true }); };
+  document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", start) : start();
+})();

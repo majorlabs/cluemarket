@@ -1261,3 +1261,56 @@ a.who:hover{border-color:var(--brand)}
 .room-ai{margin:14px 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.room-ai p{margin:0}
 .who .pill{margin-left:6px;padding:1px 7px;font-size:11px}
 .call-row .pill{margin-left:4px;padding:1px 7px;font-size:11px}
+
+/* ---------- World-inspired polish: icon tab bar, "Use with" pill, tight phone header, scroll reveal ---------- */
+.main-nav .nav-ic{display:none}
+.use-with{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px;padding:7px 8px 7px 14px;border-radius:999px;border:1px solid var(--line-strong);
+  background:linear-gradient(120deg,var(--brand-wash),rgba(16,163,127,.08),rgba(217,119,87,.1));background-size:200% 200%;animation:uw-bg 8s ease-in-out infinite;white-space:nowrap;flex:none}
+.use-with:hover{border-color:var(--brand)}
+.uw-logos{position:relative;width:26px;height:26px;border-radius:50%;background:var(--surface);display:inline-block;overflow:hidden;box-shadow:0 1px 0 var(--line-strong) inset}
+.uw-logos img{position:absolute;inset:4px;width:18px;height:18px;opacity:0;transform:translateY(100%) rotate(-20deg);animation:uw-swap 7.5s var(--ease) infinite}
+.uw-logos img:nth-child(2){animation-delay:2.5s}.uw-logos img:nth-child(3){animation-delay:5s}
+@keyframes uw-swap{0%{opacity:0;transform:translateY(100%) rotate(-20deg)}6%,30%{opacity:1;transform:none}36%,100%{opacity:0;transform:translateY(-100%) rotate(20deg)}}
+@keyframes uw-bg{50%{background-position:100% 100%}}
+.top-search-btn{display:none;width:42px;height:42px;border-radius:12px;place-items:center;color:var(--ink);border:1px solid var(--line-strong);background:var(--surface);flex:none}
+.calls-hero .lead{font-size:16.5px;max-width:52ch}
+.hero-links{display:flex;gap:10px;align-items:center;margin-top:14px;font-size:14.5px;color:var(--faint)}
+.hero-links a{color:var(--brand-text);font-weight:600;text-decoration:none}.hero-links a:hover{text-decoration:underline}
+.calls-hero>*{animation:rise .6s var(--ease) both}
+.calls-hero>*:nth-child(2){animation-delay:.06s}.calls-hero>*:nth-child(3){animation-delay:.12s}.calls-hero>*:nth-child(4){animation-delay:.18s}.calls-hero>*:nth-child(5){animation-delay:.24s}
+.rv{opacity:0;transform:translateY(16px);transition:opacity .55s var(--ease),transform .55s var(--ease)}
+.rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none}.uw-logos img{animation:none}.uw-logos img:first-child{opacity:1;transform:none}.use-with,.calls-hero>*{animation:none}}
+@media(max-width:1020px){
+  .main-nav{padding:6px 4px}
+  .main-nav .nav-ic{display:block;margin:0 auto 3px}
+  .main-nav a{display:flex;flex-direction:column;align-items:center;padding:8px 2px 6px;font-size:11.5px;font-weight:600;gap:0}
+  .main-nav a[aria-current="page"]::after{display:none}
+  .main-nav a[aria-current="page"]{color:var(--brand-text)}
+  .main-nav .nav-journal{display:none}
+}
+@media(max-width:640px){
+  .top-row .search{display:none}
+  .top-search-btn{display:grid;margin-left:auto}
+  .top-row{gap:8px}
+  .use-with{font-size:13px;padding:5px 6px 5px 11px}
+  .calls-hero h1{font-size:30px;line-height:1.08}
+  .landing-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .landing-actions .btn{width:100%;justify-content:center}
+}
+@media(max-width:380px){.use-with>span:first-child{display:none}.use-with{padding:5px}}
+@media(max-width:640px){
+  .top-row .theme-button{display:none!important}
+  #account-open{padding:0 14px;height:42px;font-size:14px}
+  .top-row{flex-wrap:nowrap}
+}
+.foot-big{display:flex;align-items:center;gap:clamp(12px,2vw,22px);padding:8px 36px 30px;user-select:none}
+.foot-big img{width:clamp(64px,11vw,128px);height:auto;filter:drop-shadow(0 14px 28px rgba(236,84,24,.28))}
+.foot-big span{font-weight:800;letter-spacing:-.06em;line-height:.9;font-size:clamp(72px,13vw,170px);color:var(--ink)}
+.foot-big b{color:var(--brand)}
+html[data-theme="light"] .foot-big .mk-dark,html:not([data-theme="light"]) .foot-big .mk-light{display:none}
+.foot-theme{font:inherit;font-size:13px;color:var(--muted);background:var(--surface);border:1px solid var(--line-strong);border-radius:999px;padding:6px 12px;cursor:pointer}
+@media(max-width:640px){.foot-big{padding:4px 22px 24px}.foot-grid{grid-template-columns:1fr 1fr!important;gap:24px!important;padding:26px 22px 18px!important}.foot-brand{grid-column:1/-1}}
+.foot-big{flex-wrap:nowrap}
+@media(max-width:640px){.foot-big img{width:64px}.foot-big span{font-size:88px}}
+.foot-in>.foot-big{display:flex}
