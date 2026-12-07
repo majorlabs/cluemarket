@@ -1651,7 +1651,7 @@ async function callsView(stale) {
     el("div", { class: "calls-hero" },
       el("p", { class: "eyebrow", text: "Clue Markets" }),
       el("h1", { text: "Prediction markets that end in minutes." }),
-      el("p", { class: "muted", text: "Call Bitcoin, sports and weather on your own or against friends. Your call is sealed on Solana before the result, scored the moment the market ends, and kept in a record nobody can edit." }),
+      el("p", { class: "muted", text: "Call crypto, sports and more on your own or against friends. Your call is sealed on Solana before the result, scored the moment the market ends, and kept in a record nobody can edit." }),
       el("div", { class: "landing-actions" },
         el("button", { class: "btn primary", type: "button", text: "Game night", onclick: () => { const ev = eventsFrom(st.markets); if (!ev.length) { alert("No matches are on in the next day. Try an open room, or challenge a friend on any market below."); return; } startRoomDialog({ mode: "night", markets: ev }); } }),
         el("button", { class: "btn", type: "button", text: "Open a room", onclick: () => startRoomDialog({ mode: "chat" }) }),
