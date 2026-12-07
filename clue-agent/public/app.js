@@ -415,7 +415,7 @@ async function forecasterView(addr, stale) {
       const msg = el("p", { class: "take-status", role: "status" }), go = el("button", { class: "btn primary", type: "button", text: `Back all ${open.length} open take${open.length === 1 ? "" : "s"}` });
       copy.hidden = false;
       copy.replaceChildren(el("h2", { text: "Trade with them" }), el("p", { class: "muted", text: "Back every open take at once. Your wallet asks you to approve once. Each order goes to World as its own trade." }), el("label", { class: "take-field" }, el("span", { text: "Dollars per take" }), amt), el("div", { class: "take-field" }, el("span", { text: "How you pay" }), payPicker(pst).box), go, msg);
-      S.access().then((a) => { if (!a.allowed) { go.disabled = true; msg.textContent = "Trading is not available in your country."; } }).catch(() => {});
+      S.access().then((a) => { if (!a.allowed) { go.disabled = true; msg.textContent = "Free calls and practice are ready here. Real trading follows World's country list."; } }).catch(() => {});
       go.addEventListener("click", async () => {
         go.disabled = true; msg.classList.remove("bad"); msg.textContent = "";
         try {
@@ -588,7 +588,7 @@ async function marketPageView(ticker, stale, qs = new URLSearchParams()) {
     el("div", { class: "take-actions" }, el("a", { class: "btn small", href: `#/take?m=${encodeURIComponent(m.ticker)}`, text: "Make a take on this" }), el("a", { class: "btn small", href: `#/ask?m=${encodeURIComponent(m.ticker)}&q=${encodeURIComponent(m.title)}`, text: "Research it" }))) : null;
   app.replaceChildren(crumb, head, ...(open ? [marketChart(m)] : []), el("div", { class: "mk-cols" }, el("div", null, ...kids(buy, pc.box, posBox, open ? marketBookCard(m) : null)), takesBox));
   drawBuy();
-  S.access().then((a) => { st.allowed = !!a.allowed; if (!a.allowed) geo.textContent = a.reason === "unknown" ? "We could not confirm your country, so real trading is off for this visit. You can still use Practice below." : "Trading is not available in your country. You can still read, research and make takes."; drawBuy(); }).catch(() => {});
+  S.access().then((a) => { st.allowed = !!a.allowed; if (!a.allowed) geo.textContent = a.reason === "unknown" ? "Play with practice money below. Real trading turns on once we can confirm your country." : "Read, research and make takes here. Real trading follows World's country list."; drawBuy(); }).catch(() => {});
   api(`/api/takes?market=${encodeURIComponent(m.ticker)}`).then((d) => { if (!stale()) takesBox.replaceChildren(el("h2", { text: "Takes on this market" }), ...(d.takes.length ? d.takes.slice(0, 8).map(takeCard) : [el("p", { class: "muted", text: "No takes yet. Be the first to seal one." })])); }).catch(() => { takesBox.remove(); });
   st.addr = await solAddress(user ? 12000 : 0);
   if (stale()) return;
@@ -808,7 +808,7 @@ async function takeView(qs, stale) {
     st.wallet = a; draw();
     try { const b = await S.balances(); funds.textContent = `Your wallet holds $${b.usdc.toFixed(2)} USDC and ${b.sol.toFixed(3)} SOL.`; } catch { /* balance is a convenience */ }
   }).catch(() => {});
-  try { const a = await S.access(); st.allowed = !!a.allowed; if (!a.allowed && !stale()) geo.textContent = "Trading is not available in your country. You can still seal a take."; } catch { st.allowed = true; }
+  try { const a = await S.access(); st.allowed = !!a.allowed; if (!a.allowed && !stale()) geo.textContent = "Seal your take here. Real trading follows World's country list."; } catch { st.allowed = true; }
   draw();
 }
 
@@ -874,7 +874,7 @@ async function takePageView(id, stale) {
       s.status === "open" ? el("label", { class: "take-field" }, el("span", { text: "Amount in dollars" }), stake) : null, s.status === "open" ? el("div", { class: "take-field" }, el("span", { text: "How you pay" }), payPicker(st).box) : null, actions, status),
     el("section", { class: "card thread-card" }, el("h2", { text: "Replies" }), list, cbox, post, cstatus));
   draw();
-  try { const a = await S.access(); st.allowed = !!a.allowed; if (!a.allowed && !stale()) say("Trading is not available in your country. You can still read and reply."); } catch { st.allowed = true; }
+  try { const a = await S.access(); st.allowed = !!a.allowed; if (!a.allowed && !stale()) say("Read and reply here. Real trading follows World's country list."); } catch { st.allowed = true; }
   draw();
 }
 
@@ -1800,7 +1800,7 @@ async function roomView(id, stale, qs) {
   /** Real money on a market, from inside the room. The trade goes through World from the person's own wallet. */
   function tradeBox(m, mine, locked) {
     if (!data.joined || locked || (mine && mine.real)) return null;
-    if (allowed === false) return el("p", { class: "muted small", text: "Real trading is not available where you are. Free calls work everywhere." });
+    if (allowed === false) return el("p", { class: "muted small", text: "Free calls work everywhere. Real trading follows World's country list." });
     const open = tr.open.has(m.ticker);
     const toggle = el("button", { class: "linklike small", type: "button", text: open ? "Hide real trading" : "Put real money on it", onclick: () => { if (open) tr.open.delete(m.ticker); else tr.open.add(m.ticker); drawMarkets(); } });
     if (!open) return toggle;
@@ -1834,8 +1834,8 @@ async function roomView(id, stale, qs) {
   function drawBoard() {
     if (!data) return;
     const any = data.scores.some((s) => s.right || s.wrong);
-    board.replaceChildren(el("h2", { text: "Scoreboard" }), data.scores.length ? el("ol", { class: "leaders" }, ...data.scores.map((s, i) => el("li", null, el("span", { class: "rk", text: String(i + 1) }), el("span", { class: "who", text: s.name }, s.ai ? el("small", { class: "pill", text: "AI" }) : null), el("span", { class: "lead-stat" }, el("b", { text: `${s.right}` }), el("small", { class: "muted", text: (s.wrong || s.right ? `right, ${s.wrong} wrong` : `${s.open} waiting`) + (s.staked ? ` · $${s.staked} in${s.wrong || s.right ? `, ${s.pnl >= 0 ? "+" : "−"}$${Math.abs(s.pnl)}` : ""}` : "") }))))) : el("p", { class: "muted", text: "Nobody yet." }),
-      any ? null : el("p", { class: "muted small", text: "Points show up as the markets end." }));
+    board.replaceChildren(...kids(el("h2", { text: "Scoreboard" }), data.scores.length ? el("ol", { class: "leaders" }, ...data.scores.map((s, i) => el("li", null, el("span", { class: "rk", text: String(i + 1) }), el("span", { class: "who", text: s.name }, s.ai ? el("small", { class: "pill", text: "AI" }) : null), el("span", { class: "lead-stat" }, el("b", { text: `${s.right}` }), el("small", { class: "muted", text: (s.wrong || s.right ? `right, ${s.wrong} wrong` : `${s.open} waiting`) + (s.staked ? ` · $${s.staked} in${s.wrong || s.right ? `, ${s.pnl >= 0 ? "+" : "−"}$${Math.abs(s.pnl)}` : ""}` : "") }))))) : el("p", { class: "muted", text: "Nobody yet." }),
+      any ? null : el("p", { class: "muted small", text: "Points show up as the markets end." })));
   }
   function drawChat() {
     if (!data) return;
@@ -1987,14 +1987,14 @@ function openWelcome({ force = false } = {}) {
   agree.addEventListener("change", () => { go.disabled = !agree.checked; });
   d.append(
     el("h2", { id: "welcome-title", text: "Welcome to Clue" }),
-    el("p", { class: "welcome-lead", text: "Call what happens next, and keep an honest record. Please read this before you start." }),
+    el("p", { class: "welcome-lead", text: "Call what happens next with your friends and AI. A quick read before you start." }),
     el("h3", { text: "How it works" }),
     el("ol", { class: "welcome-steps" },
       el("li", { text: "Pick a side on a market, like Bitcoin up or down in the next hour. Each side has a price in cents, and a winning share pays $1." }),
       el("li", { text: "Your call is sealed on Solana with a timestamp. Nobody can change it later, so your record stays honest." }),
       el("li", { text: "To trade with real money, sign in and add USDC. Or try Practice mode with pretend money." })),
-    el("h3", { text: "Not available everywhere" }),
-    el("p", null, "Trading is not open in the United States, or in a short list of other places that World, the market provider, does not allow. If you are in one of them, you can read and research but not trade. Do not use a VPN to get around this. ", el("a", { href: "https://docs.world.xyz/countries", target: "_blank", rel: "noopener noreferrer", text: "See the full list" }), "."),
+    el("h3", { text: "Where you can trade" }),
+    el("p", null, "Free calls, rooms and practice work everywhere. Real trading follows the country list of World, the market provider, so it is off in the United States and a few other places. Please don't use a VPN to get around this. ", el("a", { href: "https://docs.world.xyz/countries", target: "_blank", rel: "noopener noreferrer", text: "See the full list" }), "."),
     where,
     el("h3", { text: "Know the risks" }),
     el("ul", { class: "welcome-steps" },
@@ -2010,7 +2010,7 @@ function openWelcome({ force = false } = {}) {
   d.showModal();
   d.focus({ preventScroll: true });   // do not drop the first link into a focus ring
   fetch("/api/world/access").then((r) => r.json()).then((a) => {
-    where.textContent = a.allowed ? "" : a.reason === "unknown" ? "We could not check your country, so real trading is off for now. You can still read, call and practise." : "Real trading is not available where you are. You can still read, call and practise.";
+    where.textContent = a.allowed ? "" : a.reason === "unknown" ? "Free calls and practice are ready. Real trading turns on once we can confirm your country." : "Free calls and practice are ready for you. Real trading follows World's country list.";
     where.className = "welcome-where" + (where.textContent ? " bad" : "");
   }).catch(() => {});
 }
