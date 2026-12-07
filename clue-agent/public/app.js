@@ -1795,7 +1795,7 @@ async function roomView(id, stale, qs) {
       return el("div", { class: "card call-row" },
         el("div", { class: "call-head" }, el("a", { class: "call-title", href: `#/m/${encodeURIComponent(m.ticker)}`, text: m.title }), el("span", { class: "call-clock", "data-close": String(m.closeTime), text: done ? `Result: ${sideWord(m, m.result)}` : clock(secs) })),
         mine || locked ? null : el("div", { class: "call-btns" }, btn("yes"), btn("no")),
-        calls.length ? el("ul", { class: "room-calls" }, ...calls.map((c) => el("li", { class: done ? (c.side === m.result ? "won" : "lost") : "" }, el("b", { text: c.name }), ` ${sideWord(m, c.side)} at ${c.price}¢ `, c.real ? el("a", { class: "pill open", href: solscanTx(c.sig), target: "_blank", rel: "noopener noreferrer", text: c.usd ? `$${c.usd} real` : "real money" }) : null, done ? (c.side === m.result ? " ✓ called it" : " ✗") : ""))) : el("p", { class: "muted small", text: "Nobody has called this yet." }),
+        calls.length ? el("ul", { class: "room-calls" }, ...calls.map((c) => el("li", { class: done ? (c.side === m.result ? "won" : "lost") : "" }, el("b", { text: c.name }), (data.members.find((x) => x.key === c.key) || {}).ai ? el("small", { class: "pill", text: "AI" }) : null, ` ${sideWord(m, c.side)} at ${c.price}¢ `, c.real ? el("a", { class: "pill open", href: solscanTx(c.sig), target: "_blank", rel: "noopener noreferrer", text: c.usd ? `$${c.usd} real` : "real money" }) : null, done ? (c.side === m.result ? " ✓ called it" : " ✗") : ""))) : el("p", { class: "muted small", text: "Nobody has called this yet." }),
         tradeBox(m, mine, locked));
     }));
   }
@@ -1836,7 +1836,7 @@ async function roomView(id, stale, qs) {
   function drawBoard() {
     if (!data) return;
     const any = data.scores.some((s) => s.right || s.wrong);
-    board.replaceChildren(el("h2", { text: "Scoreboard" }), data.scores.length ? el("ol", { class: "leaders" }, ...data.scores.map((s, i) => el("li", null, el("span", { class: "rk", text: String(i + 1) }), el("span", { class: "who", text: s.name }), el("span", { class: "lead-stat" }, el("b", { text: `${s.right}` }), el("small", { class: "muted", text: (s.wrong || s.right ? `right, ${s.wrong} wrong` : `${s.open} waiting`) + (s.staked ? ` · $${s.staked} in${s.wrong || s.right ? `, ${s.pnl >= 0 ? "+" : "−"}$${Math.abs(s.pnl)}` : ""}` : "") }))))) : el("p", { class: "muted", text: "Nobody yet." }),
+    board.replaceChildren(el("h2", { text: "Scoreboard" }), data.scores.length ? el("ol", { class: "leaders" }, ...data.scores.map((s, i) => el("li", null, el("span", { class: "rk", text: String(i + 1) }), el("span", { class: "who", text: s.name }, s.ai ? el("small", { class: "pill", text: "AI" }) : null), el("span", { class: "lead-stat" }, el("b", { text: `${s.right}` }), el("small", { class: "muted", text: (s.wrong || s.right ? `right, ${s.wrong} wrong` : `${s.open} waiting`) + (s.staked ? ` · $${s.staked} in${s.wrong || s.right ? `, ${s.pnl >= 0 ? "+" : "−"}$${Math.abs(s.pnl)}` : ""}` : "") }))))) : el("p", { class: "muted", text: "Nobody yet." }),
       any ? null : el("p", { class: "muted small", text: "Points show up as the markets end." }));
   }
   function drawChat() {
@@ -1845,7 +1845,20 @@ async function roomView(id, stale, qs) {
     msgs.replaceChildren(...(data.messages.length ? data.messages.map((m) => el("p", { class: m.mine ? "me" : "" }, el("b", { text: m.name }), " ", m.text)) : [el("p", { class: "muted small", text: "Say the first thing." })]));
     if (stick) msgs.scrollTop = msgs.scrollHeight;
   }
-  const drawAll = () => { drawHead(); drawJoin(); drawPost(); drawMarkets(); drawBoard(); drawChat(); drawPicker(); };
+  const aiBox = el("div", { class: "room-ai" });
+  let aiBusy = false;
+  /** AI players: add them with one tap, then they make their calls and say why in the chat. */
+  function drawAi() {
+    if (!data || !data.joined || !data.ai || !data.ai.available) { aiBox.replaceChildren(); return; }
+    if (data.ai.on) { aiBox.replaceChildren(el("p", { class: "muted small", text: data.ai.pending ? "The AI players are thinking about the open markets…" : "Careful AI and Bold AI are playing. They call each open market and say why in the chat." })); return; }
+    aiBox.replaceChildren(el("button", { class: "btn", type: "button", text: "Add AI players", onclick: () => askAi(true) }), el("p", { class: "muted small", text: "Careful AI and Bold AI join the room, call every open market and say why in the chat. See if they beat your friends." }));
+  }
+  async function askAi(add) {
+    if (aiBusy) return; aiBusy = true;
+    try { await rapi(`/api/rooms/${id}/ai`, add ? { add: true } : {}); await load(); } catch (e) { flash(e.message, true); }
+    aiBusy = false;
+  }
+  const drawAll = () => { drawHead(); drawJoin(); drawPost(); drawMarkets(); drawBoard(); drawChat(); drawAi(); drawPicker(); if (data && data.ai && data.ai.on && data.ai.pending && !aiBusy) askAi(false); };
 
   async function callIt(m, side) {
     busy.add(m.ticker); flash(""); drawMarkets();
@@ -1878,7 +1891,7 @@ async function roomView(id, stale, qs) {
     try { const d = await rapi(`/api/rooms/${id}`); if (stale()) return; data = d; skew = d.now - Date.now() / 1000; drawAll(); }
     catch (e) { if (!stale() && !data) app.replaceChildren(errBox("This room is not here", e.message, () => { location.hash = "#/"; })); }
   }
-  app.replaceChildren(head, joinBox, postBox, status, mkList, el("div", { class: "room-cols" }, board, chat), pickBox);
+  app.replaceChildren(head, joinBox, postBox, status, mkList, el("div", { class: "room-cols" }, board, chat), aiBox, pickBox);
   window.clueSolana.access().then((a) => { allowed = !!a.allowed; if (data) drawMarkets(); }).catch(() => {});
   await load();
   if (qs && qs.get("new") && data) history.replaceState(null, "", `#/r/${id}`);

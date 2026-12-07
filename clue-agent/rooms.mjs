@@ -6,6 +6,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { allow, USDC_MINT } from './world.mjs';
 import { verifyWalletSignature } from './takes.mjs';
+import { AI_PLAYERS, isAiKey, aiPlayer, askModel } from './room-ai.mjs';
 
 export const LIMITS = { members: 50, markets: 12, messages: 500, title: 80, name: 24, text: 400 };
 const TICKER = /^[A-Z0-9-]{3,80}$/;
@@ -99,7 +100,7 @@ async function ensure(store) {
 }
 
 /** Handles /api/rooms*. `market(ticker)` returns the live market or null. */
-export async function roomsRoute(req, res, url, { json, getBody, store, market, fetchImpl = fetch }) {
+export async function roomsRoute(req, res, url, { json, getBody, store, market, fetchImpl = fetch, ask = askModel }) {
   const path = url.pathname;
   if (!path.startsWith('/api/rooms')) return false;
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim() || 'x';
@@ -131,6 +132,13 @@ export async function roomsRoute(req, res, url, { json, getBody, store, market, 
       await store.run('INSERT INTO room_calls (room_id, mkey, ticker, side, price, made_at) VALUES (?,?,?,?,?,?)', id, key, ticker, side, Math.round(m[side] * 100), nowIso());
     };
 
+    /** The calls the AI players in this room still owe on markets that are open. */
+    const aiOwed = (members, calls, tickers, markets) => {
+      const have = new Set(calls.map((c) => c.key + '|' + c.ticker)), owed = [];
+      for (const t of tickers) if (markets[t] && !canCall(markets[t])) for (const p of members) if (isAiKey(p.key) && !have.has(p.key + '|' + t)) owed.push({ key: p.key, ticker: t });
+      return owed;
+    };
+
     if (req.method === 'POST' && path === '/api/rooms') {
       if (!allow('room:' + ip, 8)) return json(res, 429, { error: 'Too many rooms. Try again in a minute.' }), true;
       const b = await getBody(req), key = memberKey(b.device);
@@ -146,7 +154,7 @@ export async function roomsRoute(req, res, url, { json, getBody, store, market, 
       return json(res, 201, { id }), true;
     }
 
-    const m = path.match(/^\/api\/rooms\/([a-f0-9]{10})(?:\/(join|call|messages|markets|post|wallet|trade))?$/);
+    const m = path.match(/^\/api\/rooms\/([a-f0-9]{10})(?:\/(join|call|messages|markets|post|wallet|trade|ai))?$/);
     if (!m) return json(res, 404, { error: 'Not found' }), true;
     const [, id, action] = m;
 
@@ -162,9 +170,10 @@ export async function roomsRoute(req, res, url, { json, getBody, store, market, 
       return json(res, 200, {
         room: { id, title: room.title, kind: room.kind, createdAt: room.created_at, post: room.post ? JSON.parse(room.post) : null, mine: me === room.creator },
         now: Date.now() / 1000, tickers, markets, joined: !!(me && names[me]), me: me && names[me] ? { key: me, name: names[me], wallet: (members.find((x) => x.key === me) || {}).wallet || null } : null,
-        members: members.map((x) => ({ key: x.key, name: x.name, wallet: x.wallet || null })),
+        members: members.map((x) => ({ key: x.key, name: x.name, wallet: x.wallet || null, ai: isAiKey(x.key) })),
+        ai: { available: !!(process.env.NEAR_AI_API_KEY || ask !== askModel), on: members.some((x) => isAiKey(x.key)), pending: aiOwed(members, calls, tickers, markets).length },
         calls: calls.map((c) => ({ key: c.key, name: names[c.key] || '?', ticker: c.ticker, side: c.side, price: c.price, real: !!c.real, shares: c.real ? c.shares : null, usd: c.real ? c.usd : null, sig: c.real ? c.sig : null })),
-        scores: scoreRoom(members, calls, markets),
+        scores: scoreRoom(members, calls, markets).map((r) => ({ ...r, ai: isAiKey(r.key) })),
         messages: msgs.map((x) => ({ id: x.id, name: names[x.key] || '?', text: x.text, at: x.at, mine: x.key === me })),
       }), true;
     }
@@ -207,6 +216,27 @@ export async function roomsRoute(req, res, url, { json, getBody, store, market, 
       if (have) await store.run('UPDATE room_calls SET real=1, shares=?, usd=?, sig=? WHERE room_id=? AND mkey=? AND ticker=?', got.shares, got.usd, b.signature, id, key, ticker);
       else await store.run('INSERT INTO room_calls (room_id, mkey, ticker, side, price, made_at, real, shares, usd, sig) VALUES (?,?,?,?,?,?,?,?,?,?)', id, key, ticker, side, Math.round(mk[side] * 100), nowIso(), 1, got.shares, got.usd, b.signature);
       return json(res, 201, { shares: got.shares, usd: got.usd }), true;
+    }
+    if (req.method === 'POST' && action === 'ai') {
+      if (!allow('rai:' + ip, 30)) return json(res, 429, { error: 'Slow down for a minute.' }), true;
+      const members = await store.all('SELECT mkey AS key, name FROM room_members WHERE room_id=?', id);
+      if (b.add && !members.some((x) => isAiKey(x.key))) {
+        if (members.length + AI_PLAYERS.length > LIMITS.members) return json(res, 409, { error: 'This room is full.' }), true;
+        for (const p of AI_PLAYERS) { await joinAs(id, p.key, p.name); members.push({ key: p.key, name: p.name }); }
+      }
+      if (!members.some((x) => isAiKey(x.key))) return json(res, 400, { error: 'Add the AI players first.' }), true;
+      const calls = await store.all('SELECT mkey AS key, ticker FROM room_calls WHERE room_id=?', id), markets = {};
+      await Promise.all(tickers.map(async (t) => { const x = await live(t); if (x) markets[t] = x; }));
+      // A few at a time, so one request stays quick. The room asks again while any are still owed.
+      const batch = aiOwed(members, calls, tickers, markets).slice(0, 4);
+      const made = (await Promise.all(batch.map(async (o) => {
+        const p = aiPlayer(o.key), pick = await ask({ market: markets[o.ticker], style: p.style });
+        if (!pick) return 0;
+        try { await makeCall(id, o.key, tickers, o.ticker, pick.side); } catch { return 0; }
+        if (pick.reason) await store.run('INSERT INTO room_messages (id, room_id, mkey, text, made_at) VALUES (?,?,?,?,?)', randomBytes(6).toString('hex'), id, o.key, pick.reason, nowIso());
+        return 1;
+      }))).reduce((n, x) => n + x, 0);
+      return json(res, 200, { made }), true;
     }
     if (req.method === 'POST' && action === 'call') {
       if (!allow('rcall:' + ip, 60)) return json(res, 429, { error: 'Slow down for a minute.' }), true;
