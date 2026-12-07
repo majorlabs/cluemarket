@@ -84,7 +84,7 @@ export function endingSoon(events, now = Date.now() / 1000, hours = 36) {
   for (const e of events) for (const m of e.markets || []) {
     if (m.status !== 'active' || !(m.yes >= 0.02 && m.yes <= 0.98) || !(m.no >= 0.02 && m.no <= 0.98)) continue;
     if (!m.closeTime || m.closeTime <= now + 90 || m.closeTime > now + hours * 3600) continue;
-    out.push({ ...m, eventTitle: m.eventTitle || e.title, category: e.category || '', updown: /\bup or down\b/i.test(e.title || '') });
+    out.push({ ...m, eventTitle: m.eventTitle || e.title, image: e.image || null, category: e.category || '', updown: /\bup or down\b/i.test(e.title || '') });
   }
   return out.sort((a, b) => a.closeTime - b.closeTime || b.volume - a.volume);
 }

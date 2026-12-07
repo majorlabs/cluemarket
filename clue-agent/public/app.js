@@ -1600,12 +1600,17 @@ async function callsView(stale) {
     const mine = st.mine.get(m.ticker), err = st.errs.get(m.ticker), busy = st.busy.has(m.ticker);
     const btn = (side) => el("button", { class: `call-btn ${side}`, type: "button", "data-lock": "1", disabled: busy || !!mine || left(m) < CALL_LOCK, onclick: () => callIt(m, side) },
       el("b", { text: CALL_LABEL(m, side) }), el("span", { text: cents(m[side]) }));
+    const title = m.updown ? m.title : `${m.eventTitle ? m.eventTitle + ": " : ""}${m.title}`;
     return el("div", { class: "card call-row", "data-t": m.ticker },
-      el("div", { class: "call-head" }, el("a", { class: "call-title", href: `#/m/${encodeURIComponent(m.ticker)}`, text: m.updown ? m.title : `${m.eventTitle ? m.eventTitle + ": " : ""}${m.title}` }), el("span", { class: "call-clock", "data-close": String(m.closeTime), text: clock(left(m)) })),
-      mine ? el("div", { class: "call-done" }, el("b", { text: `Sealed: ${CALL_LABEL(m, mine.side)}` }), el("a", { href: `#/t/${mine.id}`, text: "Your call" }), el("a", { href: solscanTx(mine.sig), target: "_blank", rel: "noopener noreferrer", text: "On Solana ↗" }))
+      el("div", { class: "call-head" },
+        m.image ? el("img", { class: "call-logo", src: m.image, alt: "", width: "40", height: "40", loading: "lazy" }) : el("span", { class: "call-logo blank", "aria-hidden": "true", text: (title[0] || "?").toUpperCase() }),
+        el("a", { class: "call-title", href: `#/m/${encodeURIComponent(m.ticker)}`, text: title }),
+        el("span", { class: "call-clock", "data-close": String(m.closeTime), text: clock(left(m)) })),
+      mine ? el("div", { class: "call-done" }, el("b", { text: `Sealed: ${CALL_LABEL(m, mine.side)}` }), el("a", { href: `#/t/${mine.id}`, text: "Your call" }), el("a", { href: solscanTx(mine.sig), target: "_blank", rel: "noopener noreferrer", text: "Solana ↗" }))
         : el("div", { class: "call-btns" }, btn("yes"), btn("no")),
-      mine ? null : el("button", { class: "linklike small", type: "button", text: "Challenge a friend on this", onclick: () => startRoomDialog({ mode: "duel", market: m }) }),
-      busy ? el("p", { class: "muted small", role: "status", text: "Sealing your call on Solana…" }) : null,
+      el("div", { class: "call-foot" },
+        mine ? null : el("button", { class: "call-duel", type: "button", text: "Challenge", onclick: () => startRoomDialog({ mode: "duel", market: m }) })),
+      busy ? el("p", { class: "muted small", role: "status", text: "Sealing on Solana…" }) : null,
       err ? el("p", { class: "take-status bad", role: "alert", text: err }) : null);
   };
 
@@ -1614,7 +1619,7 @@ async function callsView(stale) {
     const rows = st.markets.filter((m) => (!st.cat || m.category === st.cat) && left(m) > 0);
     if (!rows.length) { list.replaceChildren(el("div", { class: "card empty" }, el("h2", { text: "Nothing ends soon right now" }), el("p", { class: "muted", text: "New markets open every few minutes. Check back, or browse all markets." }), el("a", { class: "btn", href: "#/markets", text: "Browse markets" }))); return; }
     const parts = [];
-    GROUPS.reduce((lo, [label, hi]) => { const g = rows.filter((m) => left(m) > lo && left(m) <= hi); if (g.length) parts.push(el("h2", { class: "calls-group", text: label }), ...g.map(row)); return hi; }, 0);
+    GROUPS.reduce((lo, [label, hi]) => { const g = rows.filter((m) => left(m) > lo && left(m) <= hi); if (g.length) parts.push(el("h2", { class: "calls-group", text: label }), el("div", { class: "calls-grid" }, ...g.map(row))); return hi; }, 0);
     list.replaceChildren(...parts);
   }
 
@@ -1624,7 +1629,7 @@ async function callsView(stale) {
     try {
       st.addr = await S.connect();
       const b = await S.balances().catch(() => null);
-      if (b && b.sol < 0.00002) throw new Error("Sealing costs a fraction of a cent in SOL, and your wallet has none yet. Add about 0.01 SOL (your address is in Portfolio) and try again.");
+      if (b && b.sol < 0.00002) throw new Error("Add a little SOL to seal your call. Your address is in Portfolio.");
       if (left(m) < CALL_LOCK) throw new Error("This market is about to end. Pick another.");
       const sealed = await S.seal({ text: `Called ${CALL_LABEL(m, side)} on: ${m.title}`, confidence: st.sure, marketId: m.ticker, side, priceCents: Math.round(m[side] * 100), owner: st.addr, sources: [] });
       const saved = await S.saveTake({ record: sealed.record, signature: sealed.signature });
@@ -1649,15 +1654,14 @@ async function callsView(stale) {
 
   app.replaceChildren(
     el("div", { class: "calls-hero" },
-      el("p", { class: "eyebrow", text: "Clue Markets" }),
       el("h1", { text: "A prediction game you play with friends and AI." }),
-      el("p", { class: "muted lead", text: "Pick a live market, send a link, and everyone calls a side. Two AI players join in. Trade the outcome for real if you want, then see who read it right." }),
+      el("p", { class: "muted lead", text: "Call live markets with friends and two AI players. Trade for real if you want." }),
       el("div", { class: "landing-actions" },
         el("button", { class: "btn primary", type: "button", text: "Start a game night", onclick: () => { const ev = eventsFrom(st.markets); if (!ev.length) { startRoomDialog({ mode: "chat" }); return; } startRoomDialog({ mode: "night", markets: ev }); } }),
         el("button", { class: "btn", type: "button", text: "Open a room", onclick: () => startRoomDialog({ mode: "chat" }) })),
-      el("p", { class: "hero-links" }, el("a", { href: "#/practice", text: "Practice with $1,000" }), el("span", { "aria-hidden": "true", text: "·" }), el("a", { href: "#/leaders", text: "See the leaderboard" }))),
-    strip, filters, list);
-  drawStrip(); drawFilters();
+      el("p", { class: "hero-links" }, el("a", { href: "#/practice", text: "Practice" }), el("span", { "aria-hidden": "true", text: "·" }), el("a", { href: "#/leaders", text: "Leaderboard" }))),
+    filters, list);
+  drawFilters();
   loadMarkets();
   solAddress(user ? 12000 : 0).then((a) => { if (a && !stale()) { st.addr = a; drawStrip(); loadMine(); } }).catch(() => {});
   // The clocks tick every second; the list refreshes every 20 seconds. Both stop when the person leaves the page.
