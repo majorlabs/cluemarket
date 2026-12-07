@@ -14,6 +14,7 @@
 // Selling pays out to the same wallet. Nothing here can send money to another address.
 import { createPrivateKey, sign as edsign } from 'node:crypto';
 import { WORLD, USDC_MINT, orderQuery } from './world.mjs';
+import * as P from './practice.mjs';
 
 export const PRIVY_API = 'https://api.privy.io';
 const COMPUTE_BUDGET = 'ComputeBudget111111111111111111111111111111';
@@ -202,4 +203,67 @@ export async function placeOrder({ userId, keyId, canTrade, kind, ticker, side, 
     await store.run("UPDATE agent_orders SET status='sent', signature=? WHERE id=?", signature, id);
     return { signature, kind, ticker, side: isYes ? 'yes' : 'no', usd: kind === 'buy' ? cents / 100 : undefined, expectedUsdBack: kind === 'sell' && o.outAmount ? Number(o.outAmount) / 1e6 : undefined, shares: kind === 'buy' && o.outAmount ? Number(o.outAmount) / 1e6 : undefined };
   } catch (e) { await store.run("UPDATE agent_orders SET status='failed' WHERE id=?", id); throw e; }
+}
+
+// --- practice trading ----------------------------------------------------------------------------------------------------------
+// Anyone who has not turned on real AI trading (or lives where World does not allow it) can still let their AI buy and sell
+// in practice: pretend $1,000, real World prices, no wallet and no real money. It is kept on the server for the person, so the
+// AI can read it back. Nothing here touches Solana, World's order service or Privy.
+export async function ensurePracticeTable(store) {
+  await store.run('CREATE TABLE IF NOT EXISTS agent_practice (user_id TEXT PRIMARY KEY, state TEXT NOT NULL, updated_at TEXT NOT NULL)');
+}
+/** True when this person has real AI trading set up, so buy and sell go to World instead of the practice account. */
+export async function realTradingOn(store, userId, env = process.env) {
+  if (!config(env).ready) return false;
+  await ensureTables(store);
+  return Boolean(await settingsOf(store, userId));
+}
+async function loadPractice(store, userId) {
+  await ensurePracticeTable(store);
+  const r = await store.get('SELECT state FROM agent_practice WHERE user_id=?', userId);
+  return r ? P.sanitize(r.state) : P.newState();
+}
+async function savePractice(store, userId, state, now) {
+  await store.run('DELETE FROM agent_practice WHERE user_id=?', userId);
+  await store.run('INSERT INTO agent_practice (user_id,state,updated_at) VALUES (?,?,?)', userId, JSON.stringify(state), now.toISOString());
+}
+/** Pays out positions in markets that have ended (winning shares pay $1, the rest nothing). `market(ticker)` reads one market. */
+async function settleEnded(state, market, now) {
+  let s = state;
+  for (const t of [...new Set(Object.values(state.positions).map((p) => p.ticker))].slice(0, 20)) {
+    const m = await market(t).catch(() => null);
+    if (m && (m.result === 'yes' || m.result === 'no')) s = P.settle(s, { ticker: t, result: m.result, now: now.getTime() });
+  }
+  return s;
+}
+const view = (s) => ({ cashUsd: s.cash, positions: Object.values(s.positions).map((p) => ({ ticker: p.ticker, side: p.side, title: p.title, shares: p.shares, paidUsd: p.cost })), recent: s.history.slice(0, 5) });
+/** What the practice account holds. */
+export async function practiceStatus(store, userId, { market, now = new Date() } = {}) {
+  let s = await loadPractice(store, userId);
+  if (market) { const after = await settleEnded(s, market, now); if (after !== s) { s = after; await savePractice(store, userId, s, now); } }
+  return view(s);
+}
+/** One practice order. Same arguments as placeOrder; prices come from `market(ticker)` (World's current Yes and No prices). */
+export async function practiceOrder({ userId, kind, ticker, side, usd, shares }, { store, market, now = new Date() }) {
+  if (!/^[A-Z0-9][A-Z0-9-]{2,80}$/.test(String(ticker))) throw fail('Give a market ticker from ending_soon or search_markets.');
+  const isYes = side !== 'no', sd = isYes ? 'yes' : 'no';
+  const m = await market(ticker);
+  if (!m || m.status !== 'active') throw fail('That market is not open for trading.');
+  let s = await settleEnded(await loadPractice(store, userId), market, now);
+  const price = isYes ? m.yes : m.no;
+  try {
+    if (kind === 'buy') {
+      const v = Math.round(Number(usd) * 100) / 100;
+      if (!Number.isFinite(v) || v < 1) throw fail('Give an amount of at least $1.');
+      if (v > MAX_ORDER_CAP) throw fail(`Practice orders are at most $${MAX_ORDER_CAP} each.`);
+      s = P.buy(s, { ticker, title: m.title, side: sd, price, usd: v, now: now.getTime() });
+    } else {
+      const want = shares === undefined || shares === null || shares === 'all' ? undefined : Number(shares);
+      if (want !== undefined && !(want > 0)) throw fail('Say how many shares to sell, or all of them.');
+      s = P.sell(s, { ticker, side: sd, price, shares: want, now: now.getTime() });
+    }
+  } catch (e) { if (e.status) throw e; throw fail(e.message); }
+  await savePractice(store, userId, s, now);
+  const row = s.history[0];
+  return { practice: true, kind, ticker, side: sd, usd: row.usd, shares: row.shares, price, ...view(s) };
 }

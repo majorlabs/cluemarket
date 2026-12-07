@@ -19,10 +19,10 @@ Find markets to call, challenge friends, research prediction markets on Solana, 
 - Calls and duels: `ending_soon` lists markets that end in minutes or hours, and `start_duel` gives you a link to challenge a friend (they join with just a name, free).
 - `clue` tools: search markets, get a market, research with sources, save forecasts, read your Journal and Portfolio.
 - Takes and the leaderboard: list and read sealed takes, draft a take, make a take card.
-- Buying and selling: `prepare_back` returns a link you approve in your own wallet. With AI trading on, `buy` and `sell` place the order for you inside your limits, and `trading_status` shows them.
+- Buying and selling: `prepare_back` returns a link you approve in your own wallet. With AI trading on, `buy` and `sell` place the order for you inside your limits. Without it they are practice trades with pretend money, from any country. `trading_status` says which.
 - Commands: `/clue:calls`, `/clue:duel`, `/clue:research`, `/clue:take`, `/clue:leaders`, `/clue:portfolio`, `/clue:trade`, `/clue:card`, `/clue:record`, `/clue:brief`.
 - Share cards for your positions, your forecast record, and what changed since your calls.
 
 ## Trading
 
-By default the plugin never buys or seals anything itself. It prepares a link, you review the order and approve it in your own wallet. If you turn on AI trading in Clue (Agents page) and allow the app to trade, `buy` and `sell` place orders from your Clue wallet, only inside the most-per-order and most-per-day limits you set. Check them with `trading_status`. Markets and orders run on World on Solana, and trading is not available in every country.
+By default the plugin never buys or seals anything itself. It prepares a link, you review the order and approve it in your own wallet. If you turn on AI trading in Clue (Agents page) and allow the app to trade, `buy` and `sell` place orders from your Clue wallet, only inside the most-per-order and most-per-day limits you set. Check them with `trading_status`. If you have not turned it on, `buy` and `sell` are practice: pretend $1,000 at real prices, no wallet, nothing real. Markets and orders run on World on Solana, and trading is not available in every country.
