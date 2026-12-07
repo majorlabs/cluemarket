@@ -1858,7 +1858,7 @@ async function roomView(id, stale, qs) {
   function drawAi() {
     if (!data || !data.joined || !data.ai || !data.ai.available) { aiBox.replaceChildren(); return; }
     say.placeholder = data.ai.on ? "Say something, or tag @careful or @bold" : "Say something";
-    if (data.ai.on) { aiBox.replaceChildren(el("p", { class: "muted small", text: data.ai.capped && data.ai.pending ? "The AI players have used their calls for today. They are back tomorrow." : data.ai.pending ? "The AI players are thinking about the open markets…" : "Careful AI and Bold AI are playing. Tag @careful, @bold or @ai in the chat to ask them anything." })); return; }
+    if (data.ai.on) { aiBox.replaceChildren(el("p", { class: "muted small", text: data.ai.pending ? "The AI players are thinking about the open markets…" : "Careful AI and Bold AI are playing. Tag @careful, @bold or @ai in the chat to ask them anything." })); return; }
     aiBox.replaceChildren(el("button", { class: "btn", type: "button", text: "Add AI players", onclick: () => askAi(true) }), el("p", { class: "muted small", text: "Careful AI and Bold AI join the room, call every open market and say why in the chat. See if they beat your friends." }));
   }
   async function askAi(add) {
