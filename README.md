@@ -217,7 +217,6 @@ Settings (names only; never commit values):
 ├── docs/
 │   ├── AUDIT.md             the audit: tools, findings, fixes, what remains
 │   ├── SOLANA_PLAN.md       what was built for this hackathon, what is tested and what is not
-│   ├── SUBMISSION.md        the submission text, honest limits and the demo script
 │   ├── SECURITY_REVIEW.md   earlier security reviews
 │   └── images/              screenshots used in this README
 ├── CONTRIBUTING.md
