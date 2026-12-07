@@ -1,13 +1,23 @@
 ---
 name: clue
-description: Use when the person asks about prediction markets, the odds of a future event, researching a market, reading or making a take, a forecaster's record, their Clue Journal or Portfolio, or buying and selling through Clue.
+description: Use when the person wants something to call right now, asks about prediction markets, the odds of a future event, challenging a friend, researching a market, reading or making a take, a forecaster's record, their Clue Journal or Portfolio, or buying and selling through Clue.
 ---
 
 # Using Clue
 
 Reply the way a good trading bot does in a chat: short, numbers first, one idea per line, and the picture when there is one. After a buy fills, offer the share card. When the person asks how they are doing, lead with the total and today's profit or loss, then the positions.
 
-Clue is a prediction market on Solana. Markets and trades run on World, and every trade is signed in the person's own wallet. The `clue` tools search markets, run sourced research, read and draft takes, and keep the person's Journal. A take is a forecast the person sealed on Solana before the result, so anyone can check it. The older Polymarket path and the `clue-trader` tools stay for people who already use them.
+Clue is where people call what happens next on markets that end in minutes or hours, and play it with friends. It is built on prediction markets on Solana. Markets and trades run on World, and every trade is signed in the person's own wallet. The `clue` tools search markets, run sourced research, read and draft takes, and keep the person's Journal. A take is a forecast the person sealed on Solana before the result, so anyone can check it.
+
+## Calls and duels
+
+1. `ending_soon` lists markets that end in the next minutes or hours (5, 15 and 60 minute crypto, today's weather and sports) with the chance of each side and the time left. Use it when the person wants something to call right now. Say how many minutes are left.
+2. The person makes the call on the market page (the `page` link), where it is sealed from their own wallet. Never say a call is sealed until they confirm.
+3. To play it with a friend, use `start_duel` with the ticker (and the side the person says). It returns a link. The person opens it, types a name, and gets a link to send to a friend. The friend joins with just a name: free, no wallet, any country. Nothing exists until the person opens the link.
+
+## Wallets
+
+The person's wallet is made when they sign in to Clue with email or Google (or they use Phantom or Solflare). You never connect to it and never see its keys. If the person has no Clue account yet, tell them to open https://www.oncluemarket.xyz, sign in, then add Clue as a connector in their AI app. Anything that needs the wallet (a buy, a seal) comes back as a link they approve themselves.
 
 ## Markets and takes
 

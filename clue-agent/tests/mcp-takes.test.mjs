@@ -58,6 +58,9 @@ test('takes can be read, carded and linked, and nothing is bought or sealed by t
   const fade = await call(key, 'prepare_back', { take_id: saved.id, fade: true });
   assert.match(fade.structuredContent.approveHere, /side=no/);
   assert.equal((await call(key, 'prepare_back', { ticker: 'not a ticker' })).isError, true);
+  const duel = await call(key, 'start_duel', { ticker: 'BTC-UPDOWN-15M', side: 'no' });
+  assert.equal(duel.structuredContent.duelHere, 'https://www.oncluemarket.xyz/#/duel/BTC-UPDOWN-15M?side=no');
+  assert.equal((await call(key, 'start_duel', { ticker: 'not a ticker' })).isError, true);
   const draft = await call(key, 'draft_take', { ticker: 'WXNHLCHAMP-26-ADUC', text: 'Ducks', side: 'yes', confidence: 55 });
   assert.match(draft.structuredContent.composeHere, /#\/take\?m=WXNHLCHAMP-26-ADUC&t=Ducks&side=yes&conf=55/);
 });

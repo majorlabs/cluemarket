@@ -203,7 +203,7 @@ function openAccountMenu() {
     el("div", { class: "actions", style: "flex-direction:column;align-items:stretch;margin-top:14px" },
       el("a", { class: "btn", href: "#/portfolio", text: "Portfolio", onclick: () => dialog.close() }),
       el("a", { class: "btn", href: "#/saved", text: "Journal", onclick: () => dialog.close() }),
-      el("a", { class: "btn", href: "#/agents", text: "Agents", onclick: () => dialog.close() }),
+      el("a", { class: "btn", href: "#/agents", text: "Connect your AI", onclick: () => dialog.close() }),
       el("a", { class: "btn", href: "#/docs", text: "Docs and help", onclick: () => dialog.close() }),
       el("button", { class: "btn", type: "button", style: "color:var(--no)", text: "Disconnect", onclick: signOut }),
       el("button", { class: "btn ghost", type: "button", text: "Close", onclick: () => dialog.close() })));
@@ -224,7 +224,7 @@ function agentShow(which, nodes) {
 async function openAssistants(fresh) {
   const list = el("div", { class: "mcp-keys" }, el("p", { class: "muted", text: "Loading…" }));
   const make = el("button", { class: "btn primary", type: "button", text: "Make a key" });
-  const label = el("input", { type: "text", maxlength: "60", placeholder: "Name it, e.g. Claude", "aria-label": "Key name" });
+  const label = el("input", { type: "text", maxlength: "60", placeholder: "Name it, e.g. Cursor", "aria-label": "Key name" });
   make.onclick = async () => {
     make.disabled = true;
     try { const k = await post("/api/agent-keys", { label: label.value.trim() || "My AI agent", canTrade: false }); openAssistants(k); }
@@ -236,16 +236,15 @@ async function openAssistants(fresh) {
     el("div", { class: "acct-addr" }, el("code", { text: fresh.token }), copyBtn(fresh.token))) : null;
   agentShow("keys", [
     el("h2", { text: "Connect your AI" }),
-    el("p", { class: "muted", text: "In Claude or ChatGPT, add a custom connector with this address. A Clue sign-in opens: approve it and you are connected. No key to copy." }),
-    el("div", { class: "acct-addr" }, el("span", { class: "label", text: "Connector address" }), el("code", { text: MCP_URL }), copyBtn(MCP_URL)),
-    snippet("Claude Code", `claude mcp add --transport http clue ${MCP_URL}`),
-    el("details", { class: "mcp-adv", open: Boolean(fresh?.token) }, el("summary", { text: "Advanced: connect with a key" }),
-    el("p", { class: "muted", text: "Use Clue from Claude, ChatGPT, Codex, Cursor or any AI agent app that supports connectors. Your agent can search markets, run research with your free daily allowance, save calls to your Journal, read your Portfolio and make PnL cards. With trading allowed, it can prepare trades that you approve. It can never move money out." }),
+    el("p", { class: "muted", text: "In Claude or ChatGPT, open Settings, then Connectors, and add a custom connector. Paste this address. A Clue page opens: approve it and you are connected." }),
+    el("div", { class: "acct-addr" }, el("span", { class: "label", text: "Address to paste" }), el("code", { text: MCP_URL }), copyBtn(MCP_URL)),
+    el("details", { class: "mcp-adv", open: Boolean(fresh?.token) }, el("summary", { text: "Other apps, Claude Code and the Clue plugin" }),
+    el("p", { class: "muted", text: "These apps connect with a personal key instead. Make one below, then copy the lines for your app. Keep the key private: it lets that app use your Clue account for research, your Journal and preparing links. It can never move money." }),
     shown,
-    snippet("Claude Code plugin", `export CLUE_KEY=${key}\nclaude plugin marketplace add majorlabs/cluemarket\nclaude plugin install clue@clue`),
-    snippet("Claude Code (research only)", `claude mcp add --transport http clue ${MCP_URL} --header "Authorization: Bearer ${key}"`),
-    snippet("Codex (~/.codex/config.toml)", `[mcp_servers.clue]\nurl = "${MCP_URL}"\nhttp_headers = { "Authorization" = "Bearer ${key}" }`),
-    snippet("Cursor and others (mcp.json)", JSON.stringify({ mcpServers: { clue: { url: MCP_URL, headers: { Authorization: `Bearer ${key}` } } } }, null, 2)),
+    snippet("Clue plugin for Claude Code", `export CLUE_KEY=${key}\nclaude plugin marketplace add majorlabs/cluemarket\nclaude plugin install clue@clue`),
+    snippet("Claude Code, without the plugin", `claude mcp add --transport http clue ${MCP_URL} --header "Authorization: Bearer ${key}"`),
+    snippet("Codex", `[mcp_servers.clue]\nurl = "${MCP_URL}"\nhttp_headers = { "Authorization" = "Bearer ${key}" }`),
+    snippet("Cursor and similar apps", JSON.stringify({ mcpServers: { clue: { url: MCP_URL, headers: { Authorization: `Bearer ${key}` } } } }, null, 2)),
     ),
     el("h3", { text: "Connected AIs and keys" }), list,
     el("div", { class: "mcp-make" }, label, make),
@@ -295,6 +294,7 @@ async function route() {
   if (parts[0] === "ask") { setNav("ask"); return askView(qs, stale); }
   if (parts[0] === "saved") { setNav("saved"); return savedView(parts[1], stale); }
   if (parts[0] === "agents") { setNav("agents"); return agentsView(); }
+  if (parts[0] === "duel") { setNav(""); return duelLink(decodeURIComponent(parts[1] || ""), qs); }
   if (parts[0] === "connect") { setNav(""); return connectView(parts[1] || ""); }
   if (parts[0] === "docs") { setNav(""); return docsView(parts[1]); }
   if (parts[0] === "practice") { setNav(""); return practiceView(stale); }
@@ -453,15 +453,15 @@ function marketRow(m, e) {
 }
 
 async function marketsView(qs, stale) {
-  document.title = "Clue — prediction markets on Solana";
+  document.title = "Clue Markets — all markets";
   const cat = qs.get("c") || "", q = (qs.get("q") || "").trim();
   const hero = !cat && !q ? el("section", { class: "landing" },
-    el("p", { class: "eyebrow", text: "Prediction markets on Solana" }),
-    el("h1", { text: "Buy Yes or No on what happens next." }),
-    el("p", { class: "lead", text: "Crypto, politics, the economy, sports and more. Research any market, make your call, and follow forecasters who can prove they were right." }),
-    el("div", { class: "landing-actions" }, el("a", { class: "btn primary", href: "#/ask", text: "Research a question" }), el("a", { class: "btn", href: "#/practice", text: "Try with practice money" }), el("a", { class: "btn", href: "#/takes", text: "See takes" }), el("a", { class: "btn", href: "#/leaders", text: "Leaderboard" }))) : null;
+    el("p", { class: "eyebrow", text: "All markets" }),
+    el("h1", { text: "Every market you can call." }),
+    el("p", { class: "lead", text: "Crypto, politics, the economy, sports, weather and more. Open one to see the chance, research it, make your call or put real money on it. Markets that end soon are on the Calls page." }),
+    el("div", { class: "landing-actions" }, el("a", { class: "btn primary", href: "#/", text: "Calls that end soon" }), el("a", { class: "btn", href: "#/ask", text: "Research a question" }), el("a", { class: "btn", href: "#/practice", text: "Practice money" }), el("a", { class: "btn", href: "#/leaders", text: "Leaderboard" }))) : null;
   const chips = el("nav", { class: "chips", "aria-label": "Categories" });
-  const drawChips = (cats) => chips.replaceChildren(...[["", "All"], ...cats.map((c) => [c, CAT_LABEL[c] || c[0].toUpperCase() + c.slice(1)])].map(([c, label]) => el("a", { class: "chipb", href: c ? `#/markets?c=${c}` : "#/", "aria-current": c === cat ? "page" : null, text: label })));
+  const drawChips = (cats) => chips.replaceChildren(...[["", "All"], ...cats.map((c) => [c, CAT_LABEL[c] || c[0].toUpperCase() + c.slice(1)])].map(([c, label]) => el("a", { class: "chipb", href: c ? `#/markets?c=${c}` : "#/markets", "aria-current": c === cat ? "page" : null, text: label })));
   drawChips(Object.keys(CAT_LABEL));
   const search = el("input", { type: "search", class: "take-search", placeholder: "Search markets", value: q, "aria-label": "Search markets" });
   search.addEventListener("keydown", (e) => { if (e.key === "Enter") location.hash = `#/markets?${cat ? `c=${cat}&` : ""}q=${encodeURIComponent(search.value.trim())}`; });
@@ -949,12 +949,12 @@ const DOCS = [
     "When a market resolves, your call is scored against the market's price at the time, so you can see whether you are beating the crowd. Everything in the Journal is private to you unless you choose to share it.",
   ]],
   ["agents", "Agents: use Clue from your AI", [
-    "Clue works inside Claude, ChatGPT, Codex, Cursor and other AI agents. You chat as you normally would, and your AI agent uses Clue for you.",
-    ["ul", "“What are the open crypto markets?”", "“Research Bitcoin above 100k this month and draft my take.”", "“What have the top forecasters said about the Fed?”", "“Back that take with $5.” (it prepares the order; you approve it in your wallet)", "“Make a card for my take.” (the card arrives as a picture in the chat)"],
-    ["ol", "In Claude or ChatGPT, open Settings, then Connectors, and add a custom connector with the address https://www.oncluemarket.xyz/api/mcp. In Claude Code, run: claude mcp add --transport http clue https://www.oncluemarket.xyz/api/mcp", "A Clue page opens. Sign in and tap Approve.", "Ask away. It works as you: your Journal and your positions. Disconnect it any time from Agents."],
-    "For Claude Code, the Clue plugin adds everything in one install, with the commands /clue:research, /clue:take, /clue:leaders, /clue:portfolio, /clue:card, /clue:record, /clue:brief and /clue:trade:",
-    ["code", "export CLUE_KEY=your_key\nclaude plugin marketplace add majorlabs/cluemarket\nclaude plugin install clue@clue"],
-    "Your AI can search markets, read takes and the leaderboard, research, draft a take, make a take card and prepare an order. It never buys or seals anything itself: it gives you a link, you review it and approve in your own wallet.",
+    "Clue works inside Claude, ChatGPT, Cursor and other AI assistants. You chat the way you normally do and your assistant uses Clue for you.",
+    ["ul", "“What can I call in the next hour?”", "“Challenge my friend on the BTC market.” (it gives you a link to send)", "“Research Bitcoin above 100k this month and draft my take.”", "“Who is top of the leaderboard today?”", "“Put $5 on Yes.” (it gets the order ready; you approve it in your wallet)", "“Make a card for my position.”"],
+    "Getting your wallet ready. Your assistant works with your Clue account, so you need to sign in once. With email or Google, Clue makes a wallet for you, with nothing to install. If you already use Phantom or Solflare, sign in with that instead. You do not connect a wallet to your assistant: when a buy is needed, the assistant gives you a link and you approve it in your own wallet.",
+    ["ol", "Sign in to Clue.", "In Claude or ChatGPT, open Settings, then Connectors, and add a custom connector. Paste the address from the Agents page.", "A Clue page opens. Tap Approve.", "Ask away. Disconnect it any time from Agents."],
+    "Other apps, such as Cursor or Codex, connect with a personal key you make on the Agents page. Claude Code users can also add the Clue plugin, which brings ready-made commands: /clue:research, /clue:take, /clue:leaders, /clue:portfolio, /clue:card, /clue:record, /clue:brief and /clue:trade. The Agents page shows the exact lines to copy.",
+    "Your assistant can find markets that end soon, set up a duel, research, read the leaderboard, draft a take, make a card and get an order ready. It never buys, seals or sends anything itself. It gives you a link, you check it, and you approve in your own wallet.",
   ]],
   ["safety", "How your money and keys are kept safe", [
     ["ul", "Your wallet is yours. Clue never holds your money or your keys.", "Every seal, reply and order is signed in your own wallet.", "Connecting an AI is a sign-in you approve, and you can disconnect any app from Agents.", "An AI can prepare an order, but only you can approve it.", "Private research is isolated per account."],
@@ -1007,7 +1007,8 @@ async function connectView(id) {
     el("p", { class: "muted", text: `${r.app} is asking to use your Clue account. It will send you back to ${r.returnsTo} when you are done.` }),
     r.mismatch ? el("p", { class: "connect-warn", role: "alert", text: r.mismatch }) : null];
   if (!user) {
-    card.replaceChildren(...kids(head), el("button", { class: "btn primary", type: "button", text: "Sign in to continue", onclick: () => openAccountDialog(`Sign in to connect ${r.app}.`) }));
+    card.replaceChildren(...kids(head), el("button", { class: "btn primary", type: "button", text: "Sign in to continue", onclick: () => openAccountDialog(`Sign in to connect ${r.app}.`) }),
+      el("p", { class: "muted small", text: "New to Clue? Sign in with email or Google and a wallet is made for you. Or use Phantom or Solflare if you already have one." }));
     app.replaceChildren(card);
     document.addEventListener("clue:account", () => { if (location.hash.startsWith("#/connect/")) route(); }, { once: true });
     return;
@@ -1020,7 +1021,7 @@ async function connectView(id) {
   };
   card.replaceChildren(...kids(head),
     el("div", { class: "connect-can" }, el("b", { text: `${r.app} will be able to` }),
-      el("ul", {}, ...["Search markets and read their chances", "Run research with your free daily allowance", "Save calls to your Journal and read it", "Read your Portfolio and make PnL cards"].map((t) => el("li", { text: t })))),
+      el("ul", {}, ...["Find markets, including ones that end soon, and read their chances", "Run research with your free daily allowance", "Set up a duel for you to send to a friend", "Save calls to your Journal and read it", "Read your Portfolio and make cards", "Get a buy ready for you. It cannot buy or send anything: you approve in your own wallet"].map((t) => el("li", { text: t })))),
     el("div", { class: "connect-actions" }, el("button", { class: "btn primary", type: "button", text: "Approve", onclick: (ev) => go(true, ev) }), el("button", { class: "btn", type: "button", text: "Cancel", onclick: (ev) => go(false, ev) })),
     msg, el("p", { class: "muted small", text: "You can disconnect it at any time from Agents." }));
   app.replaceChildren(card);
@@ -1035,22 +1036,30 @@ async function connectView(id) {
 
 /* ---------- agents: use Clue from an AI agent, and let it trade within your limits ---------- */
 function agentsView() {
+  document.title = "Clue Markets — use Clue from your AI";
   const intro = el("section", { class: "card agents-hero" },
-    el("h1", { text: "Agents" }),
-    el("p", { class: "muted", text: "Use Clue from Claude, Codex, Cursor or any AI agent. Ask it to search markets, research one, read takes and the leaderboard, draft your take, make a card, and prepare a buy that you approve in your own wallet." }),
-    el("div", { class: "agents-try" }, ...["What are the open crypto markets?", "Research the Fed's December decision", "What have the top forecasters said about it?", "Make a card for my take"].map((t) => el("span", { class: "chip", text: `“${t}”` }))));
+    el("h1", { text: "Use Clue from your AI" }),
+    el("p", { class: "muted", text: "Connect Claude, ChatGPT, Cursor or another AI assistant and just ask. It can find markets that end soon, research one, set up a duel with a friend, read the leaderboard and your Portfolio, make a card, and get a buy ready for you to approve." }),
+    el("div", { class: "agents-try" }, ...["What can I call in the next hour?", "Challenge my friend on the BTC market", "Research the Fed's December decision", "Who is top of the leaderboard today?", "Make a card for my position"].map((t) => el("span", { class: "chip", text: `“${t}”` }))));
+  const how = el("section", { class: "card agents-sec" },
+    el("h2", { text: "How it works" }),
+    el("ol", {},
+      el("li", { text: "Sign in to Clue with email, Google, Phantom or Solflare. With email or Google, Clue makes a wallet for you. That wallet is the one your AI works with, so there is nothing separate to set up." }),
+      el("li", { text: "Add Clue to your AI. In Claude or ChatGPT: Settings, Connectors, add a custom connector, and paste the address below. A Clue page opens and you tap Approve." }),
+      el("li", { text: "Ask in your own words. When you want to buy, your AI gives you a link. You open it, check the order and approve it in your own wallet." })),
+    el("p", { class: "muted small", text: "Your AI never holds your wallet or your money, and it can never buy or send anything by itself. You can disconnect it here at any time." }));
   if (!user) {
-    app.replaceChildren(intro, el("div", { class: "card empty" }, el("h2", { text: "Sign in to connect your AI" }), el("p", { class: "muted", text: "Your AI agent works as you: your Journal, your Portfolio, your limits." }), el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: () => openAccountDialog("Sign in to connect your AI.") })));
+    app.replaceChildren(el("div", { class: "agents-page" }, intro, how, el("section", { class: "card agents-sec" }, el("div", { class: "acct-addr" }, el("span", { class: "label", text: "Address to paste" }), el("code", { text: MCP_URL }), copyBtn(MCP_URL))), el("div", { class: "card empty" }, el("h2", { text: "Sign in to connect your AI" }), el("p", { class: "muted", text: "Your AI works as you: your wallet, your Journal and your Portfolio." }), el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: () => openAccountDialog("Sign in to connect your AI.") }))));
     document.addEventListener("clue:account", () => { if (location.hash.startsWith("#/agents")) route(); }, { once: true });
     return;
   }
   agentHosts.keys = el("section", { class: "card agents-sec" });
   const plugin = el("section", { class: "card agents-sec" },
     el("h2", { text: "The Clue plugin for Claude Code" }),
-    el("p", { class: "muted", text: "One install adds research, takes, the leaderboard, your Portfolio and cards to Claude Code, with commands like /clue:research, /clue:take, /clue:leaders, /clue:portfolio and /clue:card." }),
+    el("p", { class: "muted", text: "If you use Claude Code, the plugin adds Clue in one step, with ready-made commands such as /clue:research, /clue:take, /clue:leaders, /clue:portfolio and /clue:card. Make a key under Other apps above first." }),
     snippet("Install", "export CLUE_KEY=YOUR_KEY\nclaude plugin marketplace add majorlabs/cluemarket\nclaude plugin install clue@clue"),
-    el("p", { class: "muted small" }, "Make a key above first. ", el("a", { href: "#/docs/agents", text: "Read the guide" })));
-  app.replaceChildren(el("div", { class: "agents-page" }, intro, agentHosts.keys, plugin));
+    el("p", { class: "muted small" }, el("a", { href: "#/docs/agents", text: "Read the guide" })));
+  app.replaceChildren(el("div", { class: "agents-page" }, intro, how, agentHosts.keys, plugin));
   openAssistants();
 }
 
@@ -1621,12 +1630,12 @@ const roomUrl = (id) => `${location.origin}/r/${id}`;
 const sideWord = (m, side) => (m && m.updown ? (side === "yes" ? "Up" : "Down") : side === "yes" ? "Yes" : "No");
 
 /** The window that starts a room. mode: duel (one market, you pick a side), night (all the markets of one match) or chat (a topic). */
-function startRoomDialog({ mode, market, markets, post }) {
+function startRoomDialog({ mode, market, markets, post, side: first }) {
   const old = document.getElementById("room-dialog"); if (old) old.remove();
   const d = el("dialog", { id: "room-dialog", "aria-labelledby": "room-dlg-title" });
   const name = el("input", { type: "text", maxlength: "24", autocomplete: "nickname", value: savedName(), placeholder: "Your name", "aria-label": "Your name" });
   const err = el("p", { class: "take-status bad", role: "alert" });
-  let side = "yes";
+  let side = first === "no" ? "no" : "yes";
   const sideBtns = market ? ["yes", "no"].map((s) => el("button", { type: "button", class: "btn", "aria-pressed": String(s === side), text: `I say ${sideWord(market, s)}`, onclick: () => { side = s; sideBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(["yes", "no"][i] === side))); } })) : [];
   const title = el("input", { type: "text", maxlength: "80", placeholder: mode === "chat" ? "What are you talking about?" : "Title", "aria-label": "Title", value: mode === "night" && markets && markets[0] ? markets[0].eventTitle : mode === "duel" && market ? market.title : "" });
   let evIdx = 0;
@@ -1938,3 +1947,15 @@ document.addEventListener("click", (e) => { const a = e.target.closest && e.targ
   route();
   openWelcome();
 })();
+
+// A link an AI assistant made: open a duel on one market. Nothing exists until the person taps Challenge.
+async function duelLink(ticker, qs) {
+  app.replaceChildren(el("p", { class: "loading", role: "status", text: "Opening the duel…" }));
+  try {
+    const { markets } = await api("/api/world/ending");
+    const m = (markets || []).find((x) => x.ticker === ticker);
+    if (!m) { app.replaceChildren(el("div", { class: "card empty" }, el("h2", { text: "That market has ended" }), el("p", { class: "muted", text: "Pick another one that is still open." }), el("a", { class: "btn primary", href: "#/", text: "See markets ending soon" }))); return; }
+    location.replace("#/");
+    startRoomDialog({ mode: "duel", market: m, side: qs && qs.get("side") === "no" ? "no" : "yes" });
+  } catch (e) { app.replaceChildren(el("div", { class: "card empty" }, el("h2", { text: "Could not open the duel" }), el("p", { class: "muted", text: e.message }), el("a", { class: "btn primary", href: "#/", text: "Back to Calls" }))); }
+}

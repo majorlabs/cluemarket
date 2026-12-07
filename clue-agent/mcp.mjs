@@ -10,7 +10,7 @@ import { privyWalletRoute } from './privy-auth.mjs';
 
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVER_INFO = { name: 'clue', title: 'Clue', version: '1.0.0' };
-const INSTRUCTIONS = 'Clue is a prediction market on Solana, with a research desk and forecasters you can check. Markets, prices and trades run on World; every trade is signed in the person\'s own wallet. Search markets with search_markets, read the takes (sealed forecasts) on a market with list_takes, and use prepare_back to give the person a link where they approve a buy in their wallet. Never say a trade happened unless the person confirms it. Run sourced research on a question, save a forecast to the person\'s Journal, and read their Portfolio. Prices are shown as chances from 0 to 100. Confirm the market, side and amount with the person before preparing a buy. Research uses the person\'s free daily allowance and can take up to two minutes.';
+const INSTRUCTIONS = 'Clue is a prediction market on Solana, with a research desk and forecasters you can check. Markets, prices and trades run on World; every trade is signed in the person\'s own wallet. Search markets with search_markets, read the takes (sealed forecasts) on a market with list_takes, and use prepare_back to give the person a link where they approve a buy in their wallet. Use ending_soon to show markets that end in minutes or hours, and start_duel to give the person a link to challenge a friend on one (free for the friend, no wallet needed). Never say a trade happened unless the person confirms it. Run sourced research on a question, save a forecast to the person\'s Journal, and read their Portfolio. Prices are shown as chances from 0 to 100. Confirm the market, side and amount with the person before preparing a buy. Research uses the person\'s free daily allowance and can take up to two minutes.';
 const RESEARCH_WAIT_MS = Number(process.env.CLUE_MCP_RESEARCH_WAIT_MS || 45000);
 const POLL_MS = Number(process.env.CLUE_MCP_POLL_MS || 2000);
 
@@ -195,7 +195,24 @@ const run = {
     return { calls: rows.slice(0, 20), note: 'Biggest moves first. Run research on any that moved a lot, and compare with what would change your call.' };
   },
 
+  async ending_soon(a, d, u) {
+    const b = await ok(call(d, u, 'GET', '/api/world/ending'));
+    const now = Number(b.now) || Math.floor(Date.now() / 1000), kind = String(a.kind || '').toLowerCase();
+    let rows = (b.markets || []);
+    if (kind === 'crypto') rows = rows.filter((m) => /^(BTC|ETH|SOL|HYPE|XRP|DOGE)/i.test(m.ticker || m.title || ''));
+    return { markets: rows.slice(0, Math.min(20, Number(a.limit) || 8)).map((m) => ({ ticker: m.ticker, title: m.title, event: m.eventTitle, upChancePercent: m.yes ? Math.round(m.yes * 100) : null, downChancePercent: m.no ? Math.round(m.no * 100) : null, minutesLeft: Math.max(0, Math.round((m.closeTime - now) / 60)), page: `${SITE}/#/m/${encodeURIComponent(m.ticker)}` })),
+      note: 'These end soon. The person makes the call on the page, or you can offer start_duel to play it with a friend.' };
+  },
+  async start_duel(a) {
+    const ticker = String(a.ticker || '');
+    if (!/^[A-Z0-9][A-Z0-9-]{2,80}$/.test(ticker)) throw Object.assign(new Error('Give a market ticker from ending_soon or search_markets.'), { toolError: true });
+    return { duelHere: `${SITE}/#/duel/${encodeURIComponent(ticker)}?side=${a.side === 'no' ? 'no' : 'yes'}`, note: 'Nothing is created yet. The person opens the link, types a name and gets a link to send to a friend. Their friend joins with just a name, no wallet, from any country.' };
+  },
 };
+TOOLS.push({ name: 'ending_soon', title: 'Markets ending soon', description: 'Markets that end in the next few minutes or hours, such as 5, 15 and 60 minute crypto, today\'s weather and sports, with the chance of each side and the time left. Use this when the person wants something to call right now.',
+  inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['all', 'crypto'] }, limit: { type: 'integer', minimum: 1, maximum: 20 } } }, annotations: { readOnlyHint: true } },
+{ name: 'start_duel', title: 'Challenge a friend', description: 'Returns a link that opens a duel on one market: the person picks a side, gets a link to send, and their friend joins with just a name. Free calls, no wallet needed. Nothing is created until the person opens the link.',
+  inputSchema: { type: 'object', properties: { ticker: { type: 'string' }, side: { type: 'string', enum: ['yes', 'no'] } }, required: ['ticker'] }, annotations: { readOnlyHint: true } });
 TOOLS.splice(4, 0, { name: 'research_status', title: 'Check on research', description: 'The result of a research that was still running when research returned.', inputSchema: { type: 'object', properties: { research_id: { type: 'string' } }, required: ['research_id'] }, annotations: { readOnlyHint: true } });
 
 const send = (res, code, body, extra = {}) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra }); res.end(body === null ? '' : JSON.stringify(body)); };

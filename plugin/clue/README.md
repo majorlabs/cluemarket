@@ -1,12 +1,13 @@
 # Clue for Claude Code
 
-Research prediction markets on Solana, read and draft takes, and keep a forecast journal from Claude Code. Trades are approved in your own wallet.
+Find markets to call, challenge friends, research prediction markets on Solana, read and draft takes, and keep a forecast journal from Claude Code. Trades are approved in your own wallet.
 
 ## Install
 
-1. In Clue (https://www.oncluemarket.xyz), sign in, open **Agents** and make a key. 
-2. Put the key in your shell: `export CLUE_KEY=clue_ak_...`
-3. In Claude Code:
+1. **Get your wallet.** Open https://www.oncluemarket.xyz and sign in with email or Google (Clue makes a wallet for you), or with Phantom or Solflare. The plugin never touches your wallet: anything that needs it comes back as a link you approve yourself.
+2. In Clue, open **Connect your AI** (Agents) and make a key.
+3. Put the key in your shell: `export CLUE_KEY=clue_ak_...`
+4. In Claude Code:
 
 ```
 /plugin marketplace add majorlabs/cluemarket
@@ -15,10 +16,11 @@ Research prediction markets on Solana, read and draft takes, and keep a forecast
 
 ## What you get
 
+- Calls and duels: `ending_soon` lists markets that end in minutes or hours, and `start_duel` gives you a link to challenge a friend (they join with just a name, free).
 - `clue` tools: search markets, get a market, research with sources, save forecasts, read your Journal and Portfolio.
 - Takes and the leaderboard: list and read sealed takes, draft a take, make a take card.
 - Buying: `prepare_back` returns a link, and you approve the order in your own wallet.
-- Commands: `/clue:research`, `/clue:take`, `/clue:leaders`, `/clue:portfolio`, `/clue:trade`, `/clue:card`, `/clue:record`, `/clue:brief`.
+- Commands: `/clue:calls`, `/clue:duel`, `/clue:research`, `/clue:take`, `/clue:leaders`, `/clue:portfolio`, `/clue:trade`, `/clue:card`, `/clue:record`, `/clue:brief`.
 - Share cards for your positions, your forecast record, and what changed since your calls.
 
 ## Trading

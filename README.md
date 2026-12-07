@@ -52,7 +52,7 @@ Entered in the Solana Perps and Prediction Markets hackathon. The Solana product
 - **Leaderboard, follow and back-all**, ranked by how often sealed takes came true.
 - **Share cards** for positions and takes, drawn in the browser and by the server for agents. See `clue-agent/card-client.js`.
 - **A Journal that follows World markets.** Research and forecasts started from a market page track its live price and are scored when it resolves.
-- **AI-agent tools for Solana.** `list_takes`, `get_take`, `leaderboard`, `prepare_back`, `draft_take` and `take_card` join search, research and portfolio in the MCP server at `/api/mcp`, with matching commands in the Claude Code plugin. See `clue-agent/mcp.mjs` and `plugin/clue/`.
+- **AI-agent tools for Solana.** `ending_soon` (markets that end soon), `start_duel` (a link to challenge a friend), `list_takes`, `get_take`, `leaderboard`, `prepare_back`, `draft_take` and `take_card` join search, research and portfolio in the MCP server at `/api/mcp`, with matching commands in the Claude Code plugin. See `clue-agent/mcp.mjs` and `plugin/clue/`.
 - **An audit of the whole build**, with failure testing, forgery tests and scanner runs. See [Quality and security](#quality-and-security).
 
 ### What existed before
@@ -118,11 +118,12 @@ To report a vulnerability, follow [SECURITY.md](SECURITY.md). The earlier review
 
 Clue is an MCP server at `https://www.oncluemarket.xyz/api/mcp`.
 
+0. **Get your wallet.** Sign in at https://www.oncluemarket.xyz with email or Google (Clue makes a wallet for you) or with Phantom or Solflare. The agent never connects to your wallet: anything that needs it comes back as a link you approve yourself.
 1. **Connect.** In Claude or ChatGPT, open Settings, then Connectors, and add a custom connector with that address. In Claude Code: `claude mcp add --transport http clue https://www.oncluemarket.xyz/api/mcp`.
 2. **Sign in and approve.** A Clue page opens. Sign in and tap **Approve**. This is the standard connector sign-in (OAuth 2.1 with PKCE and dynamic client registration), so there is no key to copy. Each connected agent shows on the **Agents** page, where you can disconnect it.
-3. **Ask.** "What are the open crypto markets?", "Research whether Apple ends the year as the largest company and draft my take", "What have the top forecasters said about the Fed?", "Back that take with $5", "Make a card for my take".
+3. **Ask.** "What can I call in the next hour?", "Challenge my friend on the BTC market", "Research whether Apple ends the year as the largest company and draft my take", "What have the top forecasters said about the Fed?", "Back that take with $5", "Make a card for my take".
 
-**Tools:** `search_markets`, `get_market`, `research`, `research_status`, `research_allowance`, `list_takes`, `get_take`, `leaderboard`, `draft_take`, `take_card`, `prepare_back`, `save_forecast`, `get_journal`, `my_record`, `what_changed`, `get_portfolio`, `get_history`, `share_card`. Each runs as you, through the same routes and limits as the site.
+**Tools:** `ending_soon`, `start_duel`, `search_markets`, `get_market`, `research`, `research_status`, `research_allowance`, `list_takes`, `get_take`, `leaderboard`, `draft_take`, `take_card`, `prepare_back`, `save_forecast`, `get_journal`, `my_record`, `what_changed`, `get_portfolio`, `get_history`, `share_card`. Each runs as you, through the same routes and limits as the site.
 
 **Buying from your agent.** `prepare_back` returns a link that opens the market with the side and amount filled in. You open it, check the order and approve it in your own wallet. The agent never buys or seals anything itself.
 
