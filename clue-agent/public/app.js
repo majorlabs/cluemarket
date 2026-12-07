@@ -224,10 +224,11 @@ function agentShow(which, nodes) {
 async function openAssistants(fresh) {
   const list = el("div", { class: "mcp-keys" }, el("p", { class: "muted", text: "Loading…" }));
   const make = el("button", { class: "btn primary", type: "button", text: "Make a key" });
+  const allow = tradingState && tradingState.enabled ? el("input", { type: "checkbox", id: "key-trade" }) : null;
   const label = el("input", { type: "text", maxlength: "60", placeholder: "Name it, e.g. Cursor", "aria-label": "Key name" });
   make.onclick = async () => {
     make.disabled = true;
-    try { const k = await post("/api/agent-keys", { label: label.value.trim() || "My AI agent", canTrade: false }); openAssistants(k); }
+    try { const k = await post("/api/agent-keys", { label: label.value.trim() || "My AI agent", canTrade: Boolean(allow && allow.checked) }); openAssistants(k); }
     catch (e) { make.disabled = false; list.prepend(el("p", { class: "err", text: e.message })); }
   };
   const key = fresh?.token || "YOUR_KEY";
@@ -248,6 +249,7 @@ async function openAssistants(fresh) {
     ),
     el("h3", { text: "Connected AIs and keys" }), list,
     el("div", { class: "mcp-make" }, label, make),
+    allow ? el("label", { class: "connect-trade" }, allow, el("span", { text: " Let this key buy and sell for me, inside my limits." })) : null,
     el("div", { class: "actions", "data-dialog-only": "1" }, el("button", { class: "btn ghost", type: "button", text: "Back", onclick: openAccountMenu }), el("button", { class: "btn ghost", type: "button", text: "Close", onclick: () => dialog.close() }))]);
   try {
     const { keys } = await api("/api/agent-keys");
@@ -954,13 +956,13 @@ const DOCS = [
     "Getting your wallet ready. Your assistant works with your Clue account, so you need to sign in once. With email or Google, Clue makes a wallet for you, with nothing to install. If you already use Phantom or Solflare, sign in with that instead. You do not connect a wallet to your assistant: when a buy is needed, the assistant gives you a link and you approve it in your own wallet.",
     ["ol", "Sign in to Clue.", "In Claude or ChatGPT, open Settings, then Connectors, and add a custom connector. Paste the address from the Agents page.", "A Clue page opens. Tap Approve.", "Ask away. Disconnect it any time from Agents."],
     "Other apps, such as Cursor or Codex, connect with a personal key you make on the Agents page. Claude Code users can also add the Clue plugin, which brings ready-made commands: /clue:research, /clue:take, /clue:leaders, /clue:portfolio, /clue:card, /clue:record, /clue:brief and /clue:trade. The Agents page shows the exact lines to copy.",
-    "Your assistant can find markets that end soon, set up a duel, research, read the leaderboard, draft a take, make a card and get an order ready. It never buys, seals or sends anything itself. It gives you a link, you check it, and you approve in your own wallet.",
+    "Your assistant can find markets that end soon, set up a duel, research, read the leaderboard, draft a take, make a card and get an order ready. By default it never buys, seals or sends anything itself: it gives you a link, you check it, and you approve in your own wallet. If you use the wallet Clue made for you, you can also turn on AI trading on the Agents page: you set the most per order and the most per day, and your AI can then buy and sell by itself inside those limits. It can never send money anywhere, and you can turn it off at any time.",
   ]],
   ["safety", "How your money and keys are kept safe", [
-    ["ul", "Your wallet is yours. Clue never holds your money or your keys.", "Every seal, reply and order is signed in your own wallet.", "Connecting an AI is a sign-in you approve, and you can disconnect any app from Agents.", "An AI can prepare an order, but only you can approve it.", "Private research is isolated per account."],
+    ["ul", "Your wallet is yours. Clue never holds your money or your keys.", "Every seal and reply is signed in your own wallet, and so is every order you place yourself. If you turn on AI trading, orders your AI places are signed by your wallet provider with a permission you gave, and only inside the limits you set.", "Connecting an AI is a sign-in you approve, and you can disconnect any app from Agents. Allowing an app to trade is a separate choice.", "By default an AI can only prepare an order, and you approve it. With AI trading on, it can place orders up to your limits, and it can never send money to another address.", "Private research is isolated per account."],
   ]],
   ["faq", "Questions people ask", [
-    ["ul", "Do I need crypto to start? You can sign in, research and read takes without any. To seal a take you need a little SOL, and to buy you need SOL or USDC in your wallet.", "What does 39¢ mean? Traders put the outcome at about 39%. Each share pays $1 if it comes true.", "Why did my research take a while? Clue searches for the latest news first. Most answers take under a minute.", "Can Clue change my take? No. It is sealed on Solana, and a changed take no longer matches its seal.", "Can my AI spend my money? No. It can only give you a link to review. You approve every order in your wallet."],
+    ["ul", "Do I need crypto to start? You can sign in, research and read takes without any. To seal a take you need a little SOL, and to buy you need SOL or USDC in your wallet.", "What does 39¢ mean? Traders put the outcome at about 39%. Each share pays $1 if it comes true.", "Why did my research take a while? Clue searches for the latest news first. Most answers take under a minute.", "Can Clue change my take? No. It is sealed on Solana, and a changed take no longer matches its seal.", "Can my AI spend my money? Not unless you say so. By default it only gives you a link to review, and you approve every order in your wallet. If you turn on AI trading on the Agents page, it can place orders from your Clue wallet inside the most-per-order and most-per-day limits you set. It can never send money to another address, and you can turn it off at any time."],
   ]],
   ["fees", "Fees", [
     "Clue charges no fee of its own on trades. You pay the market price, which includes the spread World's market makers keep, and a small Solana network fee in SOL (a fraction of a cent).",
@@ -1014,14 +1016,17 @@ async function connectView(id) {
     return;
   }
   const msg = el("p", { class: "err", role: "alert" });
+  let tr = null; try { tr = await api("/api/agent-trading"); } catch { /* trading choice is optional */ }
+  const tradeBox = tr && tr.enabled ? el("input", { type: "checkbox", id: "allow-trade" }) : null;
   const go = async (approve, ev) => {
     card.querySelectorAll("button").forEach((b) => { b.disabled = true; }); ev.currentTarget.textContent = approve ? "Connecting…" : "Going back…";
-    try { const d = await post("/api/oauth/approve", { id, approve, canTrade: false }); location.href = d.redirect; }
+    try { const d = await post("/api/oauth/approve", { id, approve, canTrade: Boolean(tradeBox && tradeBox.checked) }); location.href = d.redirect; }
     catch (e) { msg.textContent = e.message; card.querySelectorAll("button").forEach((b) => { b.disabled = false; }); }
   };
   card.replaceChildren(...kids(head),
     el("div", { class: "connect-can" }, el("b", { text: `${r.app} will be able to` }),
-      el("ul", {}, ...["Find markets, including ones that end soon, and read their chances", "Run research with your free daily allowance", "Set up a duel for you to send to a friend", "Save calls to your Journal and read it", "Read your Portfolio and make cards", "Get a buy ready for you. It cannot buy or send anything: you approve in your own wallet"].map((t) => el("li", { text: t })))),
+      el("ul", {}, ...["Find markets, including ones that end soon, and read their chances", "Run research with your free daily allowance", "Set up a duel for you to send to a friend", "Save calls to your Journal and read it", "Read your Portfolio and make cards", "Get a buy ready for you to approve in your own wallet"].map((t) => el("li", { text: t })))),
+    tradeBox ? el("label", { class: "connect-trade" }, tradeBox, el("span", { text: ` Also let ${r.app} buy and sell for me, up to $${tr.maxOrderUsd} per order and $${tr.maxDayUsd} per day.` })) : null,
     el("div", { class: "connect-actions" }, el("button", { class: "btn primary", type: "button", text: "Approve", onclick: (ev) => go(true, ev) }), el("button", { class: "btn", type: "button", text: "Cancel", onclick: (ev) => go(false, ev) })),
     msg, el("p", { class: "muted small", text: "You can disconnect it at any time from Agents." }));
   app.replaceChildren(card);
@@ -1035,6 +1040,55 @@ async function connectView(id) {
 
 
 /* ---------- agents: use Clue from an AI agent, and let it trade within your limits ---------- */
+
+// Lets the person's AI buy and sell from their own Clue wallet, inside limits they set. The wallet gives Clue's signing key
+// permission once; Clue checks every order against the limits before anything is signed.
+let tradingState = null;
+async function tradingCard() {
+  const box = el("section", { class: "card agents-sec" });
+  const draw = async () => {
+    let t;
+    try { t = await api("/api/agent-trading"); tradingState = t; } catch (e) { box.replaceChildren(el("h2", { text: "Let your AI trade for you" }), el("p", { class: "err", text: e.message })); return; }
+    const head = el("h2", { text: "Let your AI trade for you" });
+    const msg = el("p", { class: "status", role: "status", "aria-live": "polite" });
+    const say = (m, bad) => { msg.className = `status ${bad ? "err" : "ok"}`; msg.textContent = m; };
+    if (t.wallet && !t.wallet.madeForYou) { box.replaceChildren(head, el("p", { class: "muted", text: "You signed in with your own wallet app. Your AI gets each order ready and you approve it in that wallet. Sign in with email or Google if you want your AI to place orders by itself, inside limits you set." })); return; }
+    if (!t.available) { box.replaceChildren(head, el("p", { class: "muted", text: "Placing orders by itself is not switched on yet. Until then your AI gets each order ready as a link, and you approve it in your wallet." })); return; }
+    if (t.enabled) {
+      const off = el("button", { class: "btn", type: "button", style: "color:var(--no)", text: "Turn off", onclick: async (ev) => {
+        ev.currentTarget.disabled = true;
+        try { if (window.cluePrivySigners) await window.cluePrivySigners.remove(t.wallet.address).catch(() => {}); await api("/api/agent-trading", { method: "DELETE" }); draw(); }
+        catch (e) { ev.currentTarget.disabled = false; say(e.message, true); }
+      } });
+      box.replaceChildren(head,
+        el("p", { text: `On. Your AI can buy and sell from your wallet, up to $${t.maxOrderUsd} per order and $${t.maxDayUsd} per day. $${t.spentTodayUsd.toFixed(2)} used today.` }),
+        el("p", { class: "muted small", text: "It can only trade on World markets. It cannot send money anywhere. When you connect an AI, choose to let it trade." }), el("div", { class: "actions" }, off), msg);
+      return;
+    }
+    const order = el("input", { type: "number", min: "1", max: "500", step: "1", value: "10", "aria-label": "Most per order in dollars" });
+    const day = el("input", { type: "number", min: "1", max: "2000", step: "1", value: "50", "aria-label": "Most per day in dollars" });
+    const on = el("button", { class: "btn primary", type: "button", text: "Turn on", onclick: async (ev) => {
+      const b = ev.currentTarget; b.disabled = true; say("Setting up…");
+      try {
+        if (!t.regionAllowed) throw new Error("Trading is not available in your country, so your AI cannot trade for you.");
+        if (!window.cluePrivySigners) throw new Error("Sign in again, then try once more.");
+        await window.cluePrivySigners.add(t.wallet.address, t.signerId, t.policyId);
+        let last;
+        for (let i = 0; i < 5; i++) { try { await post("/api/agent-trading", { maxOrder: Number(order.value), maxDay: Number(day.value) }); last = null; break; } catch (e) { last = e; await new Promise((r) => setTimeout(r, 1200)); } }
+        if (last) throw last;
+        draw();
+      } catch (e) { b.disabled = false; say(e.message || "Could not turn it on.", true); }
+    } });
+    box.replaceChildren(head,
+      el("p", { class: "muted", text: "Right now your AI gets each order ready and you approve it. Turn this on and it can place orders itself, from your Clue wallet, only inside the limits you set. It cannot send money anywhere, and you can turn it off at any time." }),
+      el("div", { class: "mcp-make" }, el("label", { class: "field" }, el("span", { text: "Most per order ($)" }), order), el("label", { class: "field" }, el("span", { text: "Most per day ($)" }), day)),
+      el("div", { class: "actions" }, on), msg,
+      el("p", { class: "muted small", text: "You need USDC in your wallet to trade. Your wallet will ask you to allow this once." }));
+  };
+  await draw();
+  return box;
+}
+
 function agentsView() {
   document.title = "Clue Markets — use Clue from your AI";
   const intro = el("section", { class: "card agents-hero" },
@@ -1047,7 +1101,7 @@ function agentsView() {
       el("li", { text: "Sign in to Clue with email, Google, Phantom or Solflare. With email or Google, Clue makes a wallet for you. That wallet is the one your AI works with, so there is nothing separate to set up." }),
       el("li", { text: "Add Clue to your AI. In Claude or ChatGPT: Settings, Connectors, add a custom connector, and paste the address below. A Clue page opens and you tap Approve." }),
       el("li", { text: "Ask in your own words. When you want to buy, your AI gives you a link. You open it, check the order and approve it in your own wallet." })),
-    el("p", { class: "muted small", text: "Your AI never holds your wallet or your money, and it can never buy or send anything by itself. You can disconnect it here at any time." }));
+    el("p", { class: "muted small", text: "Your AI never sees your wallet's keys. By default it only gets orders ready for you to approve. If you turn on trading below, it can place orders itself from your Clue wallet, only inside the limits you set, and it can never send money anywhere. You can turn it off or disconnect it here at any time." }));
   if (!user) {
     app.replaceChildren(el("div", { class: "agents-page" }, intro, how, el("section", { class: "card agents-sec" }, el("div", { class: "acct-addr" }, el("span", { class: "label", text: "Address to paste" }), el("code", { text: MCP_URL }), copyBtn(MCP_URL))), el("div", { class: "card empty" }, el("h2", { text: "Sign in to connect your AI" }), el("p", { class: "muted", text: "Your AI works as you: your wallet, your Journal and your Portfolio." }), el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: () => openAccountDialog("Sign in to connect your AI.") }))));
     document.addEventListener("clue:account", () => { if (location.hash.startsWith("#/agents")) route(); }, { once: true });
@@ -1059,7 +1113,9 @@ function agentsView() {
     el("p", { class: "muted", text: "If you use Claude Code, the plugin adds Clue in one step, with ready-made commands such as /clue:research, /clue:take, /clue:leaders, /clue:portfolio and /clue:card. Make a key under Other apps above first." }),
     snippet("Install", "export CLUE_KEY=YOUR_KEY\nclaude plugin marketplace add majorlabs/cluemarket\nclaude plugin install clue@clue"),
     el("p", { class: "muted small" }, el("a", { href: "#/docs/agents", text: "Read the guide" })));
-  app.replaceChildren(el("div", { class: "agents-page" }, intro, how, agentHosts.keys, plugin));
+  const trading = el("section", { class: "card agents-sec" }, el("p", { class: "muted", text: "Loading…" }));
+  app.replaceChildren(el("div", { class: "agents-page" }, intro, how, trading, agentHosts.keys, plugin));
+  tradingCard().then((c) => { if (trading.isConnected) trading.replaceWith(c); });
   openAssistants();
 }
 

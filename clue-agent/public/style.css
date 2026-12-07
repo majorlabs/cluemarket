@@ -1256,3 +1256,5 @@ a.who:hover{border-color:var(--brand)}
   main{padding-bottom:84px}
   dialog{padding:20px;border-radius:14px}dialog h2{font-size:18px}
 }
+.connect-trade{display:flex;gap:10px;align-items:flex-start;margin:14px 0 4px;font-size:14px;line-height:1.4}
+.connect-trade input{margin-top:3px;flex:none}

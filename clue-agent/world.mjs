@@ -128,6 +128,21 @@ export async function marketByTicker(ticker, env = process.env, ttl = 60000) {
   return normalizeMarket(await meta(`/api/v1/market/${encodeURIComponent(ticker)}`, env, ttl), null);
 }
 
+
+/** Sends a signed transaction to World's lander. Returns the signature, or throws a message the person can read. */
+export async function relay(transaction, env = process.env) {
+  const r = await fetch(WORLD.lander, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': env.WORLD_API_KEY }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'sendTransaction', params: [transaction, { encoding: 'base64', skipPreflight: true }] }), signal: AbortSignal.timeout(15000) });
+  const out = await r.json().catch(() => ({}));
+  if (out.error || !out.result) throw new Error((out.error && out.error.message) || 'The network did not accept the order.');
+  return out.result;
+}
+/** Open positions for a wallet. */
+export async function positionsOf(wallet, env = process.env) {
+  if (!MINT.test(String(wallet))) return [];
+  const d = await meta(`/api/v1/positions?${new URLSearchParams({ wallet })}`, env, 4000);
+  return (d.positions || []).map(normalizePosition);
+}
+
 /** Handles /api/world/*. Returns true when it answered. */
 export async function worldRoute(req, res, url, { json, getBody }, env = process.env) {
   if (!url.pathname.startsWith('/api/world/')) return false;
@@ -217,10 +232,8 @@ export async function worldRoute(req, res, url, { json, getBody }, env = process
       if (req.method === 'POST' && url.pathname === '/api/world/send') {
         const b = await getBody(req);
         if (typeof b.transaction !== 'string' || !/^[A-Za-z0-9+/=]{100,3000}$/.test(b.transaction)) { json(res, 400, { error: 'That transaction is not valid.' }); return true; }
-        const r = await fetch(WORLD.lander, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': env.WORLD_API_KEY }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'sendTransaction', params: [b.transaction, { encoding: 'base64', skipPreflight: true }] }), signal: AbortSignal.timeout(15000) });
-        const out = await r.json().catch(() => ({}));
-        if (out.error || !out.result) { json(res, 502, { error: (out.error && out.error.message) || 'The network did not accept the order.' }); return true; }
-        json(res, 200, { signature: out.result }); return true;
+        try { json(res, 200, { signature: await relay(b.transaction, env) }); } catch (e) { json(res, 502, { error: e.message }); }
+        return true;
       }
     }
   } catch (e) { json(res, e.status || 400, { error: e.status ? e.message : e.message || 'Something went wrong.' }); return true; }

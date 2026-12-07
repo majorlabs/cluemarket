@@ -15,7 +15,8 @@ import {cleanAnswer} from './answer-links.mjs';
 import {HourlyBudget} from './budget.mjs';
 import {journalFor,marketFacts,watchFor,marketRecord} from './journal.mjs';
 import {reserve,settle,release,allowance} from './aispend.mjs';
-import {worldRoute,marketByTicker} from './world.mjs';
+import {worldRoute,marketByTicker,access as worldAccess} from './world.mjs';
+import {config as tradingConfig,status as tradingStatus,turnOn as tradingOn,turnOff as tradingOff} from './agent-trade.mjs';
 import {takesRoute} from './takes.mjs';
 import {roomsRoute} from './rooms.mjs';
 const GZ = new Map();   // gzip copies of the app files, made once
@@ -136,10 +137,24 @@ const handler=async(req,res)=>{ try {
    const b=await getBody(req); return json(res,200,await oauthDecide(store,session.user.id,b.id,{approve:b.approve===true,canTrade:b.canTrade===true}));
   } catch(e) { if(e.oauth) return json(res,e.status||400,{error:e.message}); throw e; }
  }
- if(url.pathname==='/api/agent-keys' || url.pathname.startsWith('/api/agent-keys/')) {
+ if(url.pathname==='/api/agent-keys' || url.pathname==='/api/agent-trading' || url.pathname.startsWith('/api/agent-keys/')) {
   // Keys are managed only from the signed-in page, never by an AI agent.
   if(fromAgent) return json(res,403,{error:'Not allowed.'});
   const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in to connect an AI agent.'});
+  if(url.pathname==='/api/agent-trading'){
+    const cfg=tradingConfig(), uid=session.user.id;
+    if(req.method==='GET'){const sol=(await privyWalletRoute(uid).catch(()=>null))?.solana||null; const acc=worldAccess(req.headers);
+      return json(res,200,{available:Boolean(cfg.ready&&sol&&sol.madeForYou&&sol.id),signerId:cfg.ready?cfg.signerId:null,policyId:cfg.ready?cfg.policyId:null,wallet:sol?{address:sol.address,madeForYou:sol.madeForYou,delegated:sol.delegated}:null,regionAllowed:acc.allowed,...await tradingStatus(store,uid)});}
+    if(req.method==='POST'){
+      if(!cfg.ready) return json(res,503,{error:'AI trading is not switched on yet.'});
+      const sol=(await privyWalletRoute(uid).catch(()=>null))?.solana; const b=await getBody(req);
+      if(!sol||!sol.madeForYou||!sol.id) return json(res,400,{error:'AI trading works with the wallet Clue makes when you sign in with email or Google. With Phantom or Solflare, your AI gives you links to approve.'});
+      if(!sol.delegated) return json(res,400,{error:'Your wallet has not allowed Clue to sign yet. Tap Turn on again.'});
+      const acc=worldAccess(req.headers); if(!acc.allowed) return json(res,403,{error:acc.reason==='unknown'?'We could not confirm your country, so AI trading cannot be turned on.':'Trading is not available in your country, so AI trading cannot be turned on.'});
+      try{await tradingOn(store,uid,{wallet:sol,maxOrder:b.maxOrder,maxDay:b.maxDay,country:acc.country});}catch(e){return json(res,e.status||400,{error:e.message});}
+      return json(res,200,await tradingStatus(store,uid));}
+    if(req.method==='DELETE'){await tradingOff(store,uid);return json(res,200,{enabled:false});}
+  }
   if(req.method==='GET' && url.pathname==='/api/agent-keys') return json(res,200,{keys:await listKeys(store,session.user.id)});
   if(req.method==='DELETE' && url.pathname==='/api/agent-keys') return json(res,200,{disconnected:await revokeAll(store,session.user.id)});
   if(req.method==='POST' && url.pathname==='/api/agent-keys') { const body=await getBody(req); return json(res,201,await createKey(store,session.user.id,body.label,{canTrade:body.canTrade===true})); }

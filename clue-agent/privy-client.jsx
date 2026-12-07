@@ -3,7 +3,7 @@
 // chooses Privy sign-in, so it does not slow the normal page.
 import React, { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { PrivyProvider, usePrivy, useLogin } from '@privy-io/react-auth';
+import { PrivyProvider, usePrivy, useLogin, useSigners } from '@privy-io/react-auth';
 import { toSolanaWalletConnectors, useWallets as useSolanaWallets, useSignTransaction, useSignMessage, useExportWallet } from '@privy-io/react-auth/solana';
 
 const state = { api: null, waiting: null };
@@ -14,12 +14,13 @@ function Bridge() {
   const { signTransaction } = useSignTransaction();
   const { signMessage } = useSignMessage();
   const { exportWallet } = useExportWallet();
+  const { addSigners, removeSigners } = useSigners();
   const ref = useRef({});
   ref.current = { ready, authenticated, logout, getAccessToken };
   // The person's Solana wallet: the one Privy made for an email or Google sign-in, else the one they connected (Phantom, Solflare, ...).
   const sol = solWallets.find((x) => x.standardWallet && x.standardWallet.name === 'Privy') || solWallets[0] || null;
   const solRef = useRef(null);
-  solRef.current = { sol, signTransaction, signMessage, exportWallet };
+  solRef.current = { sol, signTransaction, signMessage, exportWallet, addSigners, removeSigners };
   useEffect(() => {
     if (!sol || !authenticated) { window.cluePrivySolana = null; return; }
     const address = sol.address;
@@ -41,6 +42,14 @@ function Bridge() {
       },
     };
   }, [sol && sol.address, authenticated]);
+  // Lets the person give Clue's signing key permission on their own wallet (and take it back). Only for the wallet Privy made for them.
+  useEffect(() => {
+    if (!authenticated) { window.cluePrivySigners = null; return; }
+    window.cluePrivySigners = {
+      add: (address, signerId, policyId) => solRef.current.addSigners({ address, signers: [{ signerId, policyIds: policyId ? [policyId] : [] }] }),
+      remove: (address) => solRef.current.removeSigners({ address }),
+    };
+  }, [authenticated]);
   const { login } = useLogin({
     onComplete: async () => {
       const w = state.waiting;

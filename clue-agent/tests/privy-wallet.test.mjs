@@ -77,8 +77,9 @@ test('picks a Solana wallet: the one made for the user, else a connected Phantom
   const S1 = '9RXfFVjd55PZnm4SEeNbswk7fmswEN39AuX634oYAVMx', S2 = 'So11111111111111111111111111111111111111112';
   const made = { type: 'wallet', address: S1, chain_type: 'solana', wallet_client_type: 'privy', connector_type: 'embedded' };
   const phantom = { type: 'wallet', address: S2, chain_type: 'solana', wallet_client_type: 'phantom' };
-  assert.deepEqual(pickSolana([phantom, made]), { address: S1, madeForYou: true, app: 'privy' });
-  assert.deepEqual(pickSolana([phantom]), { address: S2, madeForYou: false, app: 'phantom' });
+  assert.deepEqual(pickSolana([phantom, made]), { address: S1, madeForYou: true, app: 'privy', id: null, delegated: false });
+  assert.deepEqual(pickSolana([{ ...made, id: 'walletid123', delegated: true }]), { address: S1, madeForYou: true, app: 'privy', id: 'walletid123', delegated: true });
+  assert.deepEqual(pickSolana([phantom]), { address: S2, madeForYou: false, app: 'phantom', id: null, delegated: false });
   assert.equal(pickSolana([{ type: 'wallet', address: A, chain_type: 'ethereum' }]), null);
   assert.equal(pickSolana([{ type: 'wallet', address: 'short', chain_type: 'solana' }]), null);
   assert.equal(pickSolana(undefined), null);

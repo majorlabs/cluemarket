@@ -25,7 +25,7 @@ The person's wallet is made when they sign in to Clue with email or Google (or t
 2. `get_market` with a ticker gives the price, the rules and a link.
 3. `list_takes` shows sealed takes on a market or by one forecaster; `get_take` adds the replies and the seal; `leaderboard` ranks forecasters by how often they were right. `take_card` makes the picture and the X post for a take.
 4. To help someone make a take, research first, then `draft_take`. It returns a link where they read it and seal it from their own wallet. Never say a take is sealed until they confirm.
-5. To buy or sell, use `prepare_back`: give a ticker, side and amount, or a `take_id` to back it (or `fade` it). It returns a link. The person reviews the order and approves it in their own wallet. You cannot buy for them, and trading is not available in every country.
+5. To buy or sell, see Trading below: `buy` and `sell` when AI trading is on, otherwise `prepare_back`, which returns a link the person approves in their own wallet. Trading is not available in every country.
 
 ## Research before a call
 
@@ -47,4 +47,12 @@ Market prices are what traders are paying, shown as chances. They are not Clue's
 
 ## Trading
 
-Buying and selling go through `prepare_back`, never directly. Before you call it, state the market, the side, the price and the amount, and wait for the person to say yes. Give them the link. They review the order and approve it in their own wallet, and the order goes to World from there. Do not say anything was bought until they tell you it was. Selling is done on the market page or in Portfolio, where they choose how many shares to sell.
+Two ways, in this order:
+
+1. If `trading_status` says AI trading is on and this app may trade, use `buy` (ticker, side, amount_usd) and `sell` (ticker, side, optional shares). They place the order from the person's own wallet, only inside the limits `trading_status` shows. State the market, side and amount and wait for a yes before every order. The reply has a transaction signature: that is the only proof it happened, and if there is none, say nothing was bought. If a limit is hit, say so plainly and offer `prepare_back`.
+2. Otherwise use `prepare_back` for a link the person approves in their own wallet.
+
+Never try to get around a limit, split an order to fit under one, or place an order the person did not confirm.
+
+
+With `prepare_back`, state the market, the side, the price and the amount, wait for a yes, then give them the link. They approve the order in their own wallet and it goes to World from there. Do not say anything was bought until they tell you it was. Selling by link is done on the market page or in Portfolio.

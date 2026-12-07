@@ -77,7 +77,7 @@ export function pickSolana(accounts) {
   const wallets = (Array.isArray(accounts) ? accounts : []).filter((a) => a && a.type === 'wallet' && a.chain_type === 'solana' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(a.address)));
   const made = wallets.find((a) => a.wallet_client_type === 'privy' || a.connector_type === 'embedded' || a.wallet_client === 'privy');
   const chosen = made || wallets[0];
-  return chosen ? { address: chosen.address, madeForYou: Boolean(made), app: chosen.wallet_client_type || null } : null;
+  return chosen ? { address: chosen.address, madeForYou: Boolean(made), app: chosen.wallet_client_type || null, id: made && chosen.id ? String(chosen.id) : null, delegated: Boolean(made && chosen.delegated) } : null;
 }
 
 async function walletOf(appId, did) {
