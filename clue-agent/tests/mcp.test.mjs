@@ -83,8 +83,8 @@ test('an assistant can connect, list tools, and keep the Journal for its person 
   assert.equal(trading.status, 200); assert.equal(trading.body.available, false); assert.equal(trading.body.enabled, false);
   assert.equal((await site('POST', '/api/agent-trading', bob, { maxOrder: 5, maxDay: 10 })).status, 503);
   const refused = await tool(key, 'buy', { ticker: 'BTC-UP', side: 'yes', amount_usd: 5 });
-  assert.equal(refused.isError, true); assert.match(refused.content[0].text, /not switched on/);
-  assert.equal((await tool(key, 'trading_status')).structuredContent.enabled, false);
+  assert.equal(refused.isError, true); assert.match(refused.content[0].text, /not open for trading/);   // with no real trading on, buy is a practice order, and this test has no market
+  const ts = (await tool(key, 'trading_status')).structuredContent; assert.equal(ts.mode, 'practice'); assert.equal(ts.practiceAccount.cashUsd, 1000);
   assert.ok(JSON.stringify((await tool(key, 'get_journal')).structuredContent).includes('Lagos'));
   const rec = (await tool(key, 'my_record')).structuredContent; assert.equal(rec.resolved, 0); assert.match(rec.summary, /No calls have resolved yet/);
   assert.ok(Array.isArray((await tool(key, 'what_changed')).structuredContent.calls));

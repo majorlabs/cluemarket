@@ -145,3 +145,49 @@ test('server files do not import @solana/web3.js', async () => {
     assert.equal(/from\s+['"]@solana\/web3\.js['"]|require\(['"]@solana\/web3\.js['"]\)/.test(src), false, f);
   }
 });
+
+// --- practice trading: pretend money at real prices, for anyone who has not turned on real AI trading ---
+import { practiceOrder, practiceStatus, realTradingOn } from '../agent-trade.mjs';
+const mk = (o = {}) => ({ ticker: 'BTC-UP-1', title: 'Will BTC go up?', status: 'active', yes: 0.4, no: 0.6, result: '', ...o });
+
+test('practice buy and sell use pretend money at the market price and touch nothing real', async () => {
+  const store = fakeStore(); let market = mk();
+  const deps = { store, market: async () => market };
+  const buy = await practiceOrder({ userId: 'u1', kind: 'buy', ticker: 'BTC-UP-1', side: 'yes', usd: 40 }, deps);
+  assert.equal(buy.practice, true); assert.equal(buy.cashUsd, 960); assert.equal(buy.shares, 100); assert.equal(buy.positions.length, 1);
+  market = mk({ yes: 0.5 });
+  const sold = await practiceOrder({ userId: 'u1', kind: 'sell', ticker: 'BTC-UP-1', side: 'yes' }, deps);
+  assert.equal(sold.usd, 50); assert.equal(sold.cashUsd, 1010); assert.equal(sold.positions.length, 0);
+  assert.equal((await practiceStatus(store, 'u1')).cashUsd, 1010);
+  assert.equal((await practiceStatus(store, 'someone-else')).cashUsd, 1000);        // each person has their own account
+});
+
+test('practice orders are refused for too much, too little, closed markets and things not held', async () => {
+  const store = fakeStore(); const deps = { store, market: async (t) => (t === 'CLOSED-1' ? mk({ ticker: t, status: 'closed' }) : mk({ ticker: t })) };
+  await assert.rejects(() => practiceOrder({ userId: 'u1', kind: 'buy', ticker: 'BTC-UP-1', side: 'yes', usd: 0.5 }, deps), /at least \$1/);
+  await assert.rejects(() => practiceOrder({ userId: 'u1', kind: 'buy', ticker: 'BTC-UP-1', side: 'yes', usd: 600 }, deps), /at most \$500/);
+  await practiceOrder({ userId: 'u1', kind: 'buy', ticker: 'BTC-UP-1', side: 'yes', usd: 500 }, deps);
+  await assert.rejects(() => practiceOrder({ userId: 'u1', kind: 'buy', ticker: 'BTC-UP-1', side: 'no', usd: 501 }, deps), /at most|practice money left/);
+  await assert.rejects(() => practiceOrder({ userId: 'u1', kind: 'buy', ticker: 'BTC-UP-1', side: 'no', usd: 500 }, deps).then(() => practiceOrder({ userId: 'u1', kind: 'buy', ticker: 'BTC-UP-1', side: 'no', usd: 10 }, deps)), /practice money left/);
+  await assert.rejects(() => practiceOrder({ userId: 'u1', kind: 'buy', ticker: 'CLOSED-1', side: 'yes', usd: 5 }, deps), /not open/);
+  await assert.rejects(() => practiceOrder({ userId: 'u2', kind: 'sell', ticker: 'BTC-UP-1', side: 'yes' }, deps), /do not hold/);
+  await assert.rejects(() => practiceOrder({ userId: 'u1', kind: 'buy', ticker: 'bad ticker', side: 'yes', usd: 5 }, deps), /ticker/);
+});
+
+test('a practice position is paid out when its market ends', async () => {
+  const store = fakeStore(); let market = mk();
+  const deps = { store, market: async () => market };
+  await practiceOrder({ userId: 'u1', kind: 'buy', ticker: 'BTC-UP-1', side: 'yes', usd: 40 }, deps);        // 100 shares
+  market = mk({ status: 'finalized', result: 'yes' });
+  const after = await practiceStatus(store, 'u1', { market: deps.market });
+  assert.equal(after.cashUsd, 1060); assert.equal(after.positions.length, 0);
+});
+
+test('buy and sell are practice unless the person turned real AI trading on', async () => {
+  const store = fakeStore();
+  assert.equal(await realTradingOn(store, person.userId, env), false);
+  await turnOn(store, person.userId, { wallet: { address: wallet.publicKey.toBase58(), id: 'walletid123' }, maxOrder: 10, maxDay: 25, country: 'NG' });
+  assert.equal(await realTradingOn(store, person.userId, env), true);
+  assert.equal(await realTradingOn(store, person.userId, {}), false);                // Privy not set up on the server: practice only
+  assert.equal(await realTradingOn(store, 'someone-else', env), false);
+});

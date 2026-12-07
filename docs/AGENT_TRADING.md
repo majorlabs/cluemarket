@@ -11,6 +11,12 @@ This lets a person's AI assistant buy and sell from their own Clue wallet, insid
 
 Clue never sees the wallet's private key. Privy signs inside its own secure enclave.
 
+## Practice trading (for everyone else, any country)
+
+Anyone who has not turned on real AI trading, or lives where World does not allow it, can still let their AI call `buy` and `sell`. These are **practice** orders: a separate account of pretend money ($1,000 to start, up to $500 per order) at real World prices. Nothing touches Privy, a wallet, or World's order service. The account is kept on the server per person (`agent_practice` table) so the AI can read it back with `trading_status`, which says `mode: practice` or `mode: real`. Results carry `practice: true`, and the AI is told to say it was practice. Winning positions pay $1 a share when the market ends and the rest pay nothing, settled the next time the account is read or traded. It needs no sign-in beyond the person's connected AI key.
+
+Real mode is used only when the operator settings below exist **and** the person turned AI trading on. Everything else is practice, so a person can never get a real order by accident.
+
 ## What Clue checks before it asks Privy to sign
 
 - AI trading is on for this person, this app was allowed to trade, and the wallet still has the signer.

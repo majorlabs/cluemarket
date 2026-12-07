@@ -1044,6 +1044,15 @@ async function connectView(id) {
 // Lets the person's AI buy and sell from their own Clue wallet, inside limits they set. The wallet gives Clue's signing key
 // permission once; Clue checks every order against the limits before anything is signed.
 let tradingState = null;
+/* What the AI can do before real trading is on: practice with pretend money at real prices, from any country. */
+function practiceNote(t) {
+  const p = t && t.practice, held = p && p.positions ? p.positions.length : 0;
+  return el("div", { class: "practice-note" },
+    el("h3", { text: "Practice with your AI" }),
+    el("p", { class: "muted", text: "Until you turn on real trading, your AI can already buy and sell with pretend money at real prices. No wallet and no real money, from any country." }),
+    p ? el("p", { class: "small", text: `Practice cash: ${usd2(p.cashUsd)}${held ? `, ${held} open ${held === 1 ? "position" : "positions"}` : ""}. It starts at $1,000.` }) : null);
+}
+
 async function tradingCard() {
   const box = el("section", { class: "card agents-sec" });
   const draw = async () => {
@@ -1052,8 +1061,9 @@ async function tradingCard() {
     const head = el("h2", { text: "Let your AI trade for you" });
     const msg = el("p", { class: "status", role: "status", "aria-live": "polite" });
     const say = (m, bad) => { msg.className = `status ${bad ? "err" : "ok"}`; msg.textContent = m; };
-    if (t.wallet && !t.wallet.madeForYou) { box.replaceChildren(head, el("p", { class: "muted", text: "You signed in with your own wallet app. Your AI gets each order ready and you approve it in that wallet. Sign in with email or Google if you want your AI to place orders by itself, inside limits you set." })); return; }
-    if (!t.available) { box.replaceChildren(head, el("p", { class: "muted", text: "Placing orders by itself is not switched on yet. Until then your AI gets each order ready as a link, and you approve it in your wallet." })); return; }
+    if (t.wallet && !t.wallet.madeForYou) { box.replaceChildren(head, el("p", { class: "muted", text: "You signed in with your own wallet app. Your AI gets each order ready and you approve it in that wallet. Sign in with email or Google if you want your AI to place orders by itself, inside limits you set." }), practiceNote(t)); return; }
+    if (!t.available) { box.replaceChildren(head, el("p", { class: "muted", text: "Placing orders by itself is not switched on yet. Until then your AI gets each order ready as a link, and you approve it in your wallet." }), practiceNote(t)); return; }
+    if (!t.enabled && !t.regionAllowed) { box.replaceChildren(head, el("p", { class: "muted", text: "Real orders placed by your AI are not available in your country. You can still read, research and make calls." }), practiceNote(t)); return; }
     if (t.enabled) {
       const off = el("button", { class: "btn", type: "button", style: "color:var(--no)", text: "Turn off", onclick: async (ev) => {
         ev.currentTarget.disabled = true;
@@ -1083,7 +1093,7 @@ async function tradingCard() {
       el("p", { class: "muted", text: "Right now your AI gets each order ready and you approve it. Turn this on and it can place orders itself, from your Clue wallet, only inside the limits you set. It cannot send money anywhere, and you can turn it off at any time." }),
       el("div", { class: "mcp-make" }, el("label", { class: "field" }, el("span", { text: "Most per order ($)" }), order), el("label", { class: "field" }, el("span", { text: "Most per day ($)" }), day)),
       el("div", { class: "actions" }, on), msg,
-      el("p", { class: "muted small", text: "You need USDC in your wallet to trade. Your wallet will ask you to allow this once." }));
+      el("p", { class: "muted small", text: "You need USDC in your wallet to trade. Your wallet will ask you to allow this once." }), practiceNote(t));
   };
   await draw();
   return box;

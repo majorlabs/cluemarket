@@ -16,7 +16,7 @@ import {HourlyBudget} from './budget.mjs';
 import {journalFor,marketFacts,watchFor,marketRecord} from './journal.mjs';
 import {reserve,settle,release,allowance} from './aispend.mjs';
 import {worldRoute,marketByTicker,access as worldAccess} from './world.mjs';
-import {config as tradingConfig,status as tradingStatus,turnOn as tradingOn,turnOff as tradingOff} from './agent-trade.mjs';
+import {config as tradingConfig,status as tradingStatus,turnOn as tradingOn,turnOff as tradingOff,practiceStatus} from './agent-trade.mjs';
 import {takesRoute} from './takes.mjs';
 import {roomsRoute} from './rooms.mjs';
 const GZ = new Map();   // gzip copies of the app files, made once
@@ -144,7 +144,7 @@ const handler=async(req,res)=>{ try {
   if(url.pathname==='/api/agent-trading'){
     const cfg=tradingConfig(), uid=session.user.id;
     if(req.method==='GET'){const sol=(await privyWalletRoute(uid).catch(()=>null))?.solana||null; const acc=worldAccess(req.headers);
-      return json(res,200,{available:Boolean(cfg.ready&&sol&&sol.madeForYou&&sol.id),signerId:cfg.ready?cfg.signerId:null,policyId:cfg.ready?cfg.policyId:null,wallet:sol?{address:sol.address,madeForYou:sol.madeForYou,delegated:sol.delegated}:null,regionAllowed:acc.allowed,...await tradingStatus(store,uid)});}
+      return json(res,200,{available:Boolean(cfg.ready&&sol&&sol.madeForYou&&sol.id),signerId:cfg.ready?cfg.signerId:null,policyId:cfg.ready?cfg.policyId:null,wallet:sol?{address:sol.address,madeForYou:sol.madeForYou,delegated:sol.delegated}:null,regionAllowed:acc.allowed,practice:await practiceStatus(store,uid),...await tradingStatus(store,uid)});}
     if(req.method==='POST'){
       if(!cfg.ready) return json(res,503,{error:'AI trading is not switched on yet.'});
       const sol=(await privyWalletRoute(uid).catch(()=>null))?.solana; const b=await getBody(req);
