@@ -4,6 +4,7 @@ import { roomsRoute } from '../rooms.mjs';
 import { AI_PLAYERS, isAiKey, parsePick, promptFor, askModel } from '../room-ai.mjs';
 import { store } from '../auth.mjs';
 
+process.env.CLUE_ROOM_AI_DAILY_ASKS = '1000';   // the tests make many asks; the limit itself is tested below
 const DEV = (n) => 'device-secret-' + String(n).repeat(12);
 const mk = (o = {}) => ({ title: 'BTC Up or Down - 5 Minutes', eventTitle: 'BTC Up or Down - 5 Minutes', yes: 0.6, no: 0.4, status: 'active', result: null, closeTime: Date.now() / 1000 + 600, ...o });
 async function call(method, path, body, device, ask, market) {
@@ -90,8 +91,8 @@ test('a free key is used first, NEAR AI is the fallback, and neither means off',
   assert.equal('reasoning_effort' in seen.body, false);
 });
 
-test('the daily limit defaults to 150 asks and can be set, even to zero', () => {
-  assert.equal(dailyAsks({}), 150); assert.equal(dailyAsks({ CLUE_ROOM_AI_DAILY_ASKS: '40' }), 40); assert.equal(dailyAsks({ CLUE_ROOM_AI_DAILY_ASKS: '0' }), 0); assert.equal(dailyAsks({ CLUE_ROOM_AI_DAILY_ASKS: 'x' }), 150);
+test('the daily limit defaults to 30 asks and can be set, even to zero', () => {
+  assert.equal(dailyAsks({}), 30); assert.equal(dailyAsks({ CLUE_ROOM_AI_DAILY_ASKS: '40' }), 40); assert.equal(dailyAsks({ CLUE_ROOM_AI_DAILY_ASKS: '0' }), 0); assert.equal(dailyAsks({ CLUE_ROOM_AI_DAILY_ASKS: 'x' }), 30);
 });
 
 test('the daily limit stops the AI players for the rest of the day and is shown to the room', async () => {
