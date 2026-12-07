@@ -2,7 +2,7 @@
 
 # Clue Markets
 
-**Call it. Prove it.** Pick a side on markets that end in minutes or hours, such as "Will Bitcoin be up in the next 5 minutes?". Your call is sealed on Solana before the result, scored the moment the market ends, and added to a record nobody can edit. Built on World's prediction markets, with real trading, practice mode and AI-agent tools around it.
+**I called it.** Pick a side on markets that end in minutes or hours, such as "Will Bitcoin be up in the next 5 minutes?". Your call is sealed on Solana before the result, scored the moment the market ends, and added to a record nobody can edit. Built on World's prediction markets, with real trading, practice mode and AI-agent tools around it.
 
 [Live site](https://www.oncluemarket.xyz) · [Try it](#try-it-in-five-minutes) · [From your AI agent](#use-clue-from-your-ai-agent) · [Docs](https://www.oncluemarket.xyz/#/docs) · [Run it yourself](#quick-start) · [Audit](docs/AUDIT.md) · [Plan](docs/SOLANA_PLAN.md)
 
@@ -12,7 +12,7 @@
 
 ## What Clue is
 
-Anyone can say "I called it" after the fact. Clue is where you say it first and can prove it.
+Anyone can say "I called it" after the fact. Clue is where you say it first and can show the proof.
 
 **The loop:** open Clue, see markets ending soon (5, 15 and 60-minute crypto, today's weather and sports), tap Up or Down, and the call is sealed on Solana with a timestamp. When the market ends it is scored: right or wrong, your streak, and your place on today's leaderboard. Come back for the next one.
 
@@ -42,7 +42,7 @@ Anyone can say "I called it" after the fact. Clue is where you say it first and 
 Entered in the Solana Perps and Prediction Markets hackathon. The Solana product below was built during the hackathon period, Dec 1 to Dec 8, 2026.
 
 - **Rooms.** One link for a duel ("I say Up, you?"), a game night (every market of one match) or an open chat. Anyone joins with a name and calls free from any country. People with a wallet can put real money on a market from inside the room: the trade is made on World from their own wallet, and the room counts it only after the server reads the transaction off Solana and checks the wallet, the side, the market and the time. A scoreboard shows right and wrong calls and, for real trades, money in and profit or loss. Paste the link of one X post to bring it into the room. See `clue-agent/rooms.mjs`.
-- **Calls: call it, prove it.** A front page of fast-ending markets with one-tap sealed calls, streaks and a daily leaderboard. See `callsView` in `clue-agent/public/app.js`, `endingSoon` in `clue-agent/world.mjs` and `rank` in `clue-agent/takes.mjs`.
+- **Calls: I called it.** A front page of fast-ending markets with one-tap sealed calls, streaks and a daily leaderboard. See `callsView` in `clue-agent/public/app.js`, `endingSoon` in `clue-agent/world.mjs` and `rank` in `clue-agent/takes.mjs`.
 - **Practice mode.** Pretend $1,000 at real prices, no wallet, any country, saved in the browser. See `clue-agent/practice.mjs`.
 - **Send, CASH and History.** Move USDC, SOL or CASH from your own wallet to any Solana address; winnings arrive as CASH; History lists buys, sells and payouts. See `clue-agent/send.mjs`.
 - **Trading on Solana through World.** Buy and sell prediction-market positions with USDC or SOL. World builds the order, the person's own wallet signs it, and the server only relays the signed transaction. The server holds no keys and never signs. World's country rules are enforced on the server and fail closed. See `clue-agent/world.mjs` and `clue-agent/solana-client.js`.
