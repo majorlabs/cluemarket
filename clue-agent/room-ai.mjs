@@ -1,6 +1,6 @@
 // AI players for rooms. An AI player joins a room like a friend: it makes its call on each open market, says why in the chat, and
 // shows on the scoreboard, so everyone sees whether the AI read the market better than the people did. It uses the same NEAR AI
-// model and key as research, so there is nothing new to set up. Each player has its own style, so two of them often disagree.
+// model and key as research, or a free key if one is set (see provider below). Each player has its own style, so two of them often disagree.
 export const AI_PLAYERS = [
   { key: 'ai-careful', name: 'Careful AI', style: 'You are careful. You back a side only when its chance clearly beats the other, and when it is close you take the side with the better odds.' },
   { key: 'ai-bold', name: 'Bold AI', style: 'You are bold. You look for the side the crowd is underrating, and you back it when its price looks low for what could happen in the time left.' },
@@ -30,14 +30,28 @@ export function parsePick(text) {
   return { side, reason: oneLine(j.reason, 200) };
 }
 
+/** Which model answers. A free key set as ROOM_AI_KEY (any OpenAI-compatible service, Groq by default) is used first, so AI players can cost nothing;
+ *  otherwise they use the NEAR AI key that research uses. Returns null when neither key is set. */
+export function provider(env = process.env) {
+  if (env.ROOM_AI_KEY) return { base: env.ROOM_AI_BASE || 'https://api.groq.com/openai/v1', key: env.ROOM_AI_KEY, model: env.ROOM_AI_MODEL || 'llama-3.3-70b-versatile', free: true };
+  if (env.NEAR_AI_API_KEY) return { base: env.NEAR_AI_BASE || 'https://cloud-api.near.ai/v1', key: env.NEAR_AI_API_KEY, model: env.NEAR_AI_MODEL || 'z-ai/glm-5.3-flash', free: false };
+  return null;
+}
+/** The most asks per UTC day across all rooms. About $0.00025 each on NEAR AI, so the default stays under four cents a day. */
+export const dailyAsks = (env = process.env) => { const n = Number(env.CLUE_ROOM_AI_DAILY_ASKS); return Number.isFinite(n) && n >= 0 && env.CLUE_ROOM_AI_DAILY_ASKS !== undefined && env.CLUE_ROOM_AI_DAILY_ASKS !== '' ? Math.floor(n) : 150; };
+export const askCostUsd = (env = process.env) => { const p = provider(env); return p && !p.free ? 0.0003 : 0; };
+
 /** Asks the model for one call. Returns null when AI is not switched on or the model gives no clear answer, so no player ever calls without thinking. */
 export async function askModel({ market, style }, { fetchImpl = fetch, env = process.env } = {}) {
-  if (!env.NEAR_AI_API_KEY) return null;
+  const p = provider(env);
+  if (!p) return null;
   try {
-    const r = await fetchImpl((env.NEAR_AI_BASE || 'https://cloud-api.near.ai/v1') + '/chat/completions', {
+    const body = { model: p.model, messages: promptFor(market, style), max_tokens: 400, stream: false };
+    if (!p.free) body.reasoning_effort = 'low';
+    const r = await fetchImpl(p.base + '/chat/completions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.NEAR_AI_API_KEY}` },
-      body: JSON.stringify({ model: env.NEAR_AI_MODEL || 'z-ai/glm-5.3-flash', messages: promptFor(market, style), max_tokens: 400, reasoning_effort: 'low', stream: false }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.key}` },
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(15000),
     });
     if (!r.ok) return null;
