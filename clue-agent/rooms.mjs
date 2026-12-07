@@ -6,7 +6,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { allow, USDC_MINT } from './world.mjs';
 import { verifyWalletSignature } from './takes.mjs';
-import { AI_PLAYERS, isAiKey, aiPlayer, askModel } from './room-ai.mjs';
+import { AI_PLAYERS, isAiKey, aiPlayer, askModel, provider, dailyAsks, askCostUsd } from './room-ai.mjs';
 
 export const LIMITS = { members: 50, markets: 12, messages: 500, title: 80, name: 24, text: 400 };
 const TICKER = /^[A-Z0-9-]{3,80}$/;
@@ -132,6 +132,10 @@ export async function roomsRoute(req, res, url, { json, getBody, store, market, 
       await store.run('INSERT INTO room_calls (room_id, mkey, ticker, side, price, made_at) VALUES (?,?,?,?,?,?)', id, key, ticker, side, Math.round(m[side] * 100), nowIso());
     };
 
+    /** How many asks the AI players may still make today, over all rooms. Every ask is written to ai_usage, which also counts toward the shared daily AI cap. */
+    const day = () => new Date().toISOString().slice(0, 10);
+    const asksLeft = async () => Math.max(0, dailyAsks() - Number((await store.get("SELECT COUNT(*) AS n FROM ai_usage WHERE user_id='room-ai' AND day=?", day()))?.n || 0));
+    const chargeAsk = () => store.run("INSERT INTO ai_usage (id,user_id,day,created_at,status,cost_usd,estimated) VALUES (?,?,?,?,'done',?,1)", randomBytes(8).toString('hex'), 'room-ai', day(), nowIso(), askCostUsd());
     /** The calls the AI players in this room still owe on markets that are open. */
     const aiOwed = (members, calls, tickers, markets) => {
       const have = new Set(calls.map((c) => c.key + '|' + c.ticker)), owed = [];
@@ -171,7 +175,7 @@ export async function roomsRoute(req, res, url, { json, getBody, store, market, 
         room: { id, title: room.title, kind: room.kind, createdAt: room.created_at, post: room.post ? JSON.parse(room.post) : null, mine: me === room.creator },
         now: Date.now() / 1000, tickers, markets, joined: !!(me && names[me]), me: me && names[me] ? { key: me, name: names[me], wallet: (members.find((x) => x.key === me) || {}).wallet || null } : null,
         members: members.map((x) => ({ key: x.key, name: x.name, wallet: x.wallet || null, ai: isAiKey(x.key) })),
-        ai: { available: !!(process.env.NEAR_AI_API_KEY || ask !== askModel), on: members.some((x) => isAiKey(x.key)), pending: aiOwed(members, calls, tickers, markets).length },
+        ai: { available: !!(provider() || ask !== askModel), capped: (await asksLeft()) <= 0, on: members.some((x) => isAiKey(x.key)), pending: aiOwed(members, calls, tickers, markets).length },
         calls: calls.map((c) => ({ key: c.key, name: names[c.key] || '?', ticker: c.ticker, side: c.side, price: c.price, real: !!c.real, shares: c.real ? c.shares : null, usd: c.real ? c.usd : null, sig: c.real ? c.sig : null })),
         scores: scoreRoom(members, calls, markets).map((r) => ({ ...r, ai: isAiKey(r.key) })),
         messages: msgs.map((x) => ({ id: x.id, name: names[x.key] || '?', text: x.text, at: x.at, mine: x.key === me })),
@@ -228,7 +232,10 @@ export async function roomsRoute(req, res, url, { json, getBody, store, market, 
       const calls = await store.all('SELECT mkey AS key, ticker FROM room_calls WHERE room_id=?', id), markets = {};
       await Promise.all(tickers.map(async (t) => { const x = await live(t); if (x) markets[t] = x; }));
       // A few at a time, so one request stays quick. The room asks again while any are still owed.
-      const batch = aiOwed(members, calls, tickers, markets).slice(0, 4);
+      const left = await asksLeft();
+      if (left <= 0) return json(res, 200, { made: 0, done: true }), true;
+      const batch = aiOwed(members, calls, tickers, markets).slice(0, Math.min(4, left));
+      await Promise.all(batch.map(() => chargeAsk()));
       const made = (await Promise.all(batch.map(async (o) => {
         const p = aiPlayer(o.key), pick = await ask({ market: markets[o.ticker], style: p.style });
         if (!pick) return 0;

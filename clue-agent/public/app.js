@@ -1850,7 +1850,7 @@ async function roomView(id, stale, qs) {
   /** AI players: add them with one tap, then they make their calls and say why in the chat. */
   function drawAi() {
     if (!data || !data.joined || !data.ai || !data.ai.available) { aiBox.replaceChildren(); return; }
-    if (data.ai.on) { aiBox.replaceChildren(el("p", { class: "muted small", text: data.ai.pending ? "The AI players are thinking about the open markets…" : "Careful AI and Bold AI are playing. They call each open market and say why in the chat." })); return; }
+    if (data.ai.on) { aiBox.replaceChildren(el("p", { class: "muted small", text: data.ai.capped && data.ai.pending ? "The AI players have used their calls for today. They are back tomorrow." : data.ai.pending ? "The AI players are thinking about the open markets…" : "Careful AI and Bold AI are playing. They call each open market and say why in the chat." })); return; }
     aiBox.replaceChildren(el("button", { class: "btn", type: "button", text: "Add AI players", onclick: () => askAi(true) }), el("p", { class: "muted small", text: "Careful AI and Bold AI join the room, call every open market and say why in the chat. See if they beat your friends." }));
   }
   async function askAi(add) {
@@ -1858,7 +1858,7 @@ async function roomView(id, stale, qs) {
     try { await rapi(`/api/rooms/${id}/ai`, add ? { add: true } : {}); await load(); } catch (e) { flash(e.message, true); }
     aiBusy = false;
   }
-  const drawAll = () => { drawHead(); drawJoin(); drawPost(); drawMarkets(); drawBoard(); drawChat(); drawAi(); drawPicker(); if (data && data.ai && data.ai.on && data.ai.pending && !aiBusy) askAi(false); };
+  const drawAll = () => { drawHead(); drawJoin(); drawPost(); drawMarkets(); drawBoard(); drawChat(); drawAi(); drawPicker(); if (data && data.ai && data.ai.on && data.ai.pending && !data.ai.capped && !aiBusy) askAi(false); };
 
   async function callIt(m, side) {
     busy.add(m.ticker); flash(""); drawMarkets();
