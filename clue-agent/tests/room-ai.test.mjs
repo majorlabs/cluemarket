@@ -112,3 +112,20 @@ test('the daily limit stops the AI players for the rest of the day and is shown 
     assert.equal(again.body.made, 0); assert.equal(again.body.done, true); assert.equal(asked, 3);
   } finally { if (old === undefined) delete process.env.CLUE_ROOM_AI_DAILY_ASKS; else process.env.CLUE_ROOM_AI_DAILY_ASKS = old; }
 });
+
+test('tag an AI player in the chat and it answers; no tag, no ask', async () => {
+  const a = DEV('t');
+  const id = (await call('POST', '/api/rooms', { device: a, kind: 'duel', title: 'Tag test', name: 'Me', tickers: ['BTC-9'] }, a)).body.id;
+  const asked = [];
+  const fake = async (q) => { asked.push(q); return q.question ? { reply: 'Reply from ' + /careful/.test(q.style) ? 'careful' : 'bold' } : { side: 'yes', reason: 'r' }; };
+  await call('POST', `/api/rooms/${id}/ai`, { add: true }, a, fake);
+  const before = asked.length;
+  await call('POST', `/api/rooms/${id}/messages`, { text: 'just chatting' }, a, fake);
+  assert.equal(asked.length, before);
+  assert.equal((await call('POST', `/api/rooms/${id}/messages`, { text: '@careful what do you think?' }, a, fake)).code, 201);
+  assert.equal(asked.length, before + 1);
+  await call('POST', `/api/rooms/${id}/messages`, { text: '@ai who wins?' }, a, fake);
+  assert.equal(asked.length, before + 3);
+  const msgs = (await call('GET', `/api/rooms/${id}`, {}, a, fake)).body.messages;
+  assert.equal(msgs.filter((m) => m.name === 'Careful AI' && /^Reply|^careful|^bold/.test(m.text)).length >= 2, true);
+});
