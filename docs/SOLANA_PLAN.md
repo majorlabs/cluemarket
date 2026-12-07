@@ -4,7 +4,7 @@ Solana Perps and Prediction Markets hackathon, Dec 1 to Dec 8, 2026. This file s
 
 ## The product in one line
 
-I called it. Call the next move on markets that end in minutes, alone or with friends. Calls are sealed on Solana before the result and scored when the market ends. Real trading on the same markets goes through World.
+Prediction markets that end in minutes. Call the next move on markets that end in minutes, alone or with friends. Calls are sealed on Solana before the result and scored when the market ends. Real trading on the same markets goes through World.
 
 ## Where Solana is used
 
