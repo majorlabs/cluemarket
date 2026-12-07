@@ -37,8 +37,8 @@ export function provider(env = process.env) {
   if (env.NEAR_AI_API_KEY) return { base: env.NEAR_AI_BASE || 'https://cloud-api.near.ai/v1', key: env.NEAR_AI_API_KEY, model: env.NEAR_AI_MODEL || 'z-ai/glm-5.3-flash', free: false };
   return null;
 }
-/** The most asks per UTC day across all rooms. About $0.00025 each on NEAR AI, so the default stays under four cents a day. */
-export const dailyAsks = (env = process.env) => { const n = Number(env.CLUE_ROOM_AI_DAILY_ASKS); return Number.isFinite(n) && n >= 0 && env.CLUE_ROOM_AI_DAILY_ASKS !== undefined && env.CLUE_ROOM_AI_DAILY_ASKS !== '' ? Math.floor(n) : 150; };
+/** The most asks per UTC day across all rooms. About $0.00025 each on NEAR AI, so the default of 30 stays under one cent a day. */
+export const dailyAsks = (env = process.env) => { const n = Number(env.CLUE_ROOM_AI_DAILY_ASKS); return Number.isFinite(n) && n >= 0 && env.CLUE_ROOM_AI_DAILY_ASKS !== undefined && env.CLUE_ROOM_AI_DAILY_ASKS !== '' ? Math.floor(n) : 30; };
 export const askCostUsd = (env = process.env) => { const p = provider(env); return p && !p.free ? 0.0003 : 0; };
 
 /** Asks the model for one call. Returns null when AI is not switched on or the model gives no clear answer, so no player ever calls without thinking. */
