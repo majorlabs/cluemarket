@@ -86,7 +86,7 @@ Money is never pooled. Every trade goes from the person's own wallet to World, w
 
 <p>
 <img src="https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/phone.png" alt="The home page on a phone" width="300">
-<img src="https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/room.png" alt="A duel room on a phone: two players, their calls, the scoreboard and chat" width="300">
+<img src="https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/room.png" alt="A game night room on a phone: the invite, and each call with its result" width="300">
 </p>
 
 ![A market page with the price chart, buy box, practice box and live prices](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/market.png)
