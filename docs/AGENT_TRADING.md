@@ -1,0 +1,40 @@
+# AI trading: setup for the operator
+
+This lets a person's AI assistant buy and sell from their own Clue wallet, inside limits they set. It is off until the three settings below exist, and nobody sees the switch until then.
+
+## How it works
+
+1. A person signs in with email or Google. Privy makes them a Solana wallet.
+2. On the **Agents** page they set the most per order and the most per day and tap **Turn on**. The browser asks Privy to add Clue's signing key as a **signer** on that wallet (`useSigners().addSigners`). Clue's server then saves the limits.
+3. They connect an AI app and tick **Also let it buy and sell for me**. That marks the app's key as allowed to trade.
+4. When the AI calls `buy` or `sell`, `agent-trade.mjs` builds the order with World, checks it, asks Privy to sign it (`POST /v1/wallets/{id}/rpc`, method `signTransaction`, with an authorization signature made from Clue's signing key), and sends it to World. The signed order never leaves the server except to World.
+
+Clue never sees the wallet's private key. Privy signs inside its own secure enclave.
+
+## What Clue checks before it asks Privy to sign
+
+- AI trading is on for this person, this app was allowed to trade, and the wallet still has the signer.
+- The order's fee payer is the person's wallet, at most two signatures are needed, and every instruction is from World's router (`DF1ow4ts…`), the compute-budget program, or the token-account program with a create instruction. A transfer, an approval or anything else is refused.
+- The order's input and output tokens and amount are exactly what was asked for.
+- A buy is within the per-order limit and the per-day limit (counted in UTC days, reserved before signing so two orders at once cannot both fit).
+- The person was in a country where World allows trading when they turned this on.
+
+Sells are not counted against the daily limit; their proceeds go to the same wallet.
+
+## One-time setup in Privy (about ten minutes)
+
+1. In the Privy dashboard for the Clue app, open **Wallet infrastructure → Authorization** and create an **authorization key**. Copy the **private key** (shown once; it starts with `wallet-auth:`) and the **key quorum ID**.
+2. Add these environment variables on the server (Vercel, production). Mark the key secret:
+   - `PRIVY_SIGNER_ID` = the key quorum ID
+   - `PRIVY_AUTH_KEY` = the private key (the `wallet-auth:…` string)
+   - `PRIVY_APP_ID` and `PRIVY_APP_SECRET` are already set.
+3. Optional but recommended: in the dashboard create a **policy** that only allows Solana programs `ComputeBudget111111111111111111111111111111`, `DF1ow4tspfHX9JwWJsAb9epbkA8hmpSEAtxXy1V27QBH` and `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL`, and put its ID in `PRIVY_POLICY_ID`. Clue already refuses anything else, so this is a second lock that holds even if Clue's own code has a bug.
+4. Redeploy. The **Let your AI trade for you** card on the Agents page now works for people who signed in with email or Google.
+
+## Honest limits
+
+- It has been tested against stand-ins for Privy and World (`tests/agent-trade.test.mjs`): the request signature, every refusal above, the limits, and the buy and sell paths. It has **not** been run against the real Privy API or a real World trade. The first real trade should be made by someone in an allowed country with about $2 of USDC and a little SOL, and Privy's response format (`data.signed_transaction`) confirmed.
+- It works only with the wallet Clue made for the person. With Phantom or Solflare the keys are in their wallet app, so their AI prepares a link and they approve each order.
+- Orders are sent from Clue's server, so World sees Clue's server and not the person's location. Clue therefore checks the person's country when they turn the feature on. It cannot see where they are later.
+- The wallet needs USDC to buy, and a little SOL for network fees.
+- The Privy policy in step 3 is optional and was not created or tested by the team.

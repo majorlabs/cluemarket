@@ -70,13 +70,21 @@ test('an assistant can connect, list tools, and keep the Journal for its person 
   assert.equal(note.status, 202);
   const names = (await rpc(key, 'tools/list', {})).body.result.tools.map((t) => t.name);
   for (const t of ['ending_soon', 'start_duel', 'list_takes', 'get_take', 'leaderboard', 'prepare_back', 'draft_take', 'take_card', 'search_markets', 'get_market', 'research', 'research_status', 'research_allowance', 'save_forecast', 'get_journal', 'get_portfolio', 'get_history', 'share_card', 'my_record', 'what_changed']) assert.ok(names.includes(t), t);
-  assert.equal(names.some((t) => /trade|order|withdraw|deposit|send|buy|sell/.test(t)), false);   // only a proposal the person approves on their phone
+  assert.equal(names.some((t) => /withdraw|deposit|send|transfer/.test(t)), false);   // there is no tool that moves money to another address
+  for (const t of ['buy', 'sell', 'trading_status']) assert.ok(names.includes(t), t);   // they trade only inside limits the person set, and only when allowed
 
   const saved = await tool(key, 'save_forecast', { question: 'Will it rain in Lagos tomorrow?', probability: 62, reasoning: 'Wet season.', change_condition: 'A dry forecast.' });
   assert.equal(saved.isError, false, JSON.stringify(saved)); assert.equal(saved.structuredContent.saved, true);
   const journal = (await site('GET', '/api/journal', bob)).body;
   assert.ok(JSON.stringify(journal).includes('Will it rain in Lagos tomorrow?'));
   assert.equal(JSON.stringify((await site('GET', '/api/journal', cat)).body).includes('Lagos'), false);
+  // AI trading is off until the operator sets it up: the switch reports it, turning it on is refused, and buy refuses before anything is built.
+  const trading = await site('GET', '/api/agent-trading', bob);
+  assert.equal(trading.status, 200); assert.equal(trading.body.available, false); assert.equal(trading.body.enabled, false);
+  assert.equal((await site('POST', '/api/agent-trading', bob, { maxOrder: 5, maxDay: 10 })).status, 503);
+  const refused = await tool(key, 'buy', { ticker: 'BTC-UP', side: 'yes', amount_usd: 5 });
+  assert.equal(refused.isError, true); assert.match(refused.content[0].text, /not switched on/);
+  assert.equal((await tool(key, 'trading_status')).structuredContent.enabled, false);
   assert.ok(JSON.stringify((await tool(key, 'get_journal')).structuredContent).includes('Lagos'));
   const rec = (await tool(key, 'my_record')).structuredContent; assert.equal(rec.resolved, 0); assert.match(rec.summary, /No calls have resolved yet/);
   assert.ok(Array.isArray((await tool(key, 'what_changed')).structuredContent.calls));
