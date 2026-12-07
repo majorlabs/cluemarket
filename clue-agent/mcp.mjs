@@ -93,7 +93,7 @@ const run = {
     if (!/^[A-Z0-9][A-Z0-9-]{2,80}$/.test(ticker)) throw Object.assign(new Error('Give a World market ticker from search_markets, or a take_id.'), { toolError: true });
     const usd = Math.min(10000, Math.max(1, Number(a.amount_usd) || 10));
     return { approveHere: `${SITE}/#/m/${encodeURIComponent(ticker)}?side=${side}&usd=${usd}`, ticker, side, amount_usd: usd,
-      note: 'Nothing has been bought. Give the person this link. They review the order and approve it in their own wallet. Trading is not available in every country.' };
+      note: 'Nothing has been bought. Give the person this link. They review the order and approve it in their own wallet.' };
   },
   async draft_take(a) {
     const ticker = String(a.ticker || '');
@@ -213,7 +213,7 @@ const run = {
   async trading_status(a, d, u, ctx) {
     const st = await tradingStatus(store, u), on = tradingConfig().ready;
     if (!(await realTradingOn(store, u))) return { mode: 'practice', practiceAccount: await practiceStatus(store, u, { market: practiceMarket }), aiTradingConfigured: on,
-      note: 'The person has not turned on real AI trading, so buy and sell work in PRACTICE: pretend money (they start with $1,000) at real World prices. Nothing real is bought or sold. Always say it is practice. For a real order use prepare_back for a link they approve, or ask them to turn on AI trading in Clue, under Agents (not available in every country).' };
+      note: 'The person has not turned on real AI trading, so buy and sell work in PRACTICE: pretend money (they start with $1,000) at real World prices. Nothing real is bought or sold. Always say it is practice. For a real order use prepare_back for a link they approve, or ask them to turn on AI trading in Clue, under Agents.' };
     return { mode: 'real', aiTradingConfigured: on, ...st, thisAppMayTrade: Boolean(ctx?.canTrade),
       note: !on ? 'AI trading is not switched on for Clue yet. Use prepare_back.' : !st.enabled ? 'The person has not turned on AI trading. They can in Clue, under Agents. Use prepare_back for links they approve.' : !ctx?.canTrade ? 'AI trading is on, but this app was not allowed to trade. The person can reconnect it and choose to let it trade.' : 'You can trade within these limits. Confirm each order with the person first.' };
   },
