@@ -2,7 +2,7 @@
 
 # Clue Markets
 
-**Clue is a prediction game you play with friends and AI.** Open a room, add a market that ends in minutes or hours, such as "Will Bitcoin be up in the next 5 minutes?", and everyone calls a side. Careful AI and Bold AI can join the room, explain their calls in the chat and answer when you tag them. When the market ends the scoreboard shows who read it right, and the next round is already open. Calls are free with just a name, from any country. Players with a wallet can put real money on World's markets from inside the room. Every call is sealed on Solana before the result and kept in a record nobody can edit.
+**Clue is a prediction game you play with friends and AI.** Open a room, add a market that ends in minutes or hours, such as "Will Bitcoin be up in the next 5 minutes?", and everyone calls a side. Careful AI and Bold AI can join the room, explain their calls in the chat and answer when you tag them. When the market ends the scoreboard shows who read it right, and the next round is already open. Calls are free with just a name. Players with a wallet can put real money on World's markets from inside the room. Every call is sealed on Solana before the result and kept in a record nobody can edit.
 
 **How a round works**
 
@@ -12,9 +12,29 @@
 4. **Watch the clock.** Markets end in 5, 15 or 60 minutes, or when the match finishes.
 5. **See who read it right.** The scoreboard ranks everyone, AI included. The next round is already open.
 
+**An example game night**
+
+Player A opens a room for Colorado Avalanche vs New York Islanders and sends the link to Player B. Both add the AI players.
+
+- The markets show Avalanche Yes at 60 and Islanders Yes at 41.
+- **Careful AI** backs the Avalanche: "Yes is priced at 60 versus 41 for No, giving a clear positive edge, so I back Yes."
+- **Bold AI** goes the other way: "Yes is priced too low against No's inflated number; the crowd is overweighting the safer side here."
+- Player A tags `@careful which side do you like right now?` and gets an answer in the chat.
+- Player A takes the Avalanche. Player B sides with Bold AI. Player B also puts $5 on it from their own wallet.
+- The match ends. The scoreboard shows who read it right, the AI players included, and the next round is open.
+
+**How it fits together**
+
+```
+You and your friends ──▶ Room ◀── Careful AI and Bold AI (NEAR AI)
+        │                  │
+        │                  └─▶ every call sealed on Solana
+        └─▶ real trades ─▶ World ─▶ settle on Solana ─▶ scoreboard
+```
+
 [Live site](https://www.oncluemarket.xyz) · [Try it](#try-it-in-five-minutes) · [From your AI agent](#use-clue-from-your-ai-agent) · [Docs](https://www.oncluemarket.xyz/#/docs) · [Run it yourself](#quick-start) · [Audit](docs/AUDIT.md) · [Plan](docs/SOLANA_PLAN.md)
 
-[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Solana](https://img.shields.io/badge/built%20on-Solana-14F195.svg)](https://solana.com) [![World markets](https://img.shields.io/badge/markets%20on-World-000000.svg)](https://docs.world.xyz) [![Tests](https://img.shields.io/badge/tests-159%20passing-brightgreen.svg)](#quality-and-security)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Solana](https://img.shields.io/badge/built%20on-Solana-14F195.svg)](https://solana.com) [![World markets](https://img.shields.io/badge/markets%20on-World-000000.svg)](https://docs.world.xyz) [![Tests](https://img.shields.io/badge/tests-183%20passing-brightgreen.svg)](#quality-and-security)
 
 ![The Clue home page: start a game night or open a room, then call live markets that end in minutes](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/calls.png)
 
