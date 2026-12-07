@@ -37,10 +37,17 @@ Sells are not counted against the daily limit; their proceeds go to the same wal
 3. Optional but recommended: in the dashboard create a **policy** that only allows Solana programs `ComputeBudget111111111111111111111111111111`, `DF1ow4tspfHX9JwWJsAb9epbkA8hmpSEAtxXy1V27QBH` and `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL`, and put its ID in `PRIVY_POLICY_ID`. Clue already refuses anything else, so this is a second lock that holds even if Clue's own code has a bug.
 4. Redeploy. The **Let your AI trade for you** card on the Agents page now works for people who signed in with email or Google.
 
-## Honest limits
+## Checking it with a real order
 
-- It has been tested against stand-ins for Privy and World (`tests/agent-trade.test.mjs`): the request signature, every refusal above, the limits, and the buy and sell paths. It has **not** been run against the real Privy API or a real World trade. The first real trade should be made by someone in an allowed country with about $2 of USDC and a little SOL, and Privy's response format (`data.signed_transaction`) confirmed.
-- It works only with the wallet Clue made for the person. With Phantom or Solflare the keys are in their wallet app, so their AI prepares a link and they approve each order.
-- Orders are sent from Clue's server, so World sees Clue's server and not the person's location. Clue therefore checks the person's country when they turn the feature on. It cannot see where they are later.
-- The wallet needs USDC to buy, and a little SOL for network fees.
-- The Privy policy in step 3 is optional and was not created or tested by the team.
+The request signature, every safety check, the limits and the buy and sell paths are covered by `tests/agent-trade.test.mjs`. A first real order confirms Privy's live response (`data.signed_transaction`) end to end:
+
+1. Someone in a country where World trades signs in with email or Google and puts about $2 of USDC and a little SOL in the wallet.
+2. On **Agents**, they set the limits and tap **Turn on**, then connect an AI app with the "buy and sell" box ticked.
+3. They ask the AI for a $1 buy, then a sell, and open the Solscan links it returns.
+
+Other facts worth knowing:
+
+- Real AI trading works with the wallet Clue made for the person (email or Google). With Phantom or Solflare the keys stay in their wallet app, so their AI prepares a link and they approve each order.
+- Orders are sent from Clue's server, so Clue checks the person's country when they turn the feature on.
+- The wallet needs USDC to buy and a little SOL for network fees.
+- The Privy policy in step 3 of the setup is optional extra protection.

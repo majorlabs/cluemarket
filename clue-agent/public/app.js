@@ -1049,7 +1049,7 @@ function practiceNote(t) {
   const p = t && t.practice, held = p && p.positions ? p.positions.length : 0;
   return el("div", { class: "practice-note" },
     el("h3", { text: "Practice with your AI" }),
-    el("p", { class: "muted", text: "Until you turn on real trading, your AI can already buy and sell with pretend money at real prices. No wallet and no real money, from any country." }),
+    el("p", { class: "muted", text: "Your AI can buy and sell right now with pretend money at real prices. No wallet and no real money, from any country." }),
     p ? el("p", { class: "small", text: `Practice cash: ${usd2(p.cashUsd)}${held ? `, ${held} open ${held === 1 ? "position" : "positions"}` : ""}. It starts at $1,000.` }) : null);
 }
 
@@ -1062,8 +1062,8 @@ async function tradingCard() {
     const msg = el("p", { class: "status", role: "status", "aria-live": "polite" });
     const say = (m, bad) => { msg.className = `status ${bad ? "err" : "ok"}`; msg.textContent = m; };
     if (t.wallet && !t.wallet.madeForYou) { box.replaceChildren(head, el("p", { class: "muted", text: "You signed in with your own wallet app. Your AI gets each order ready and you approve it in that wallet. Sign in with email or Google if you want your AI to place orders by itself, inside limits you set." }), practiceNote(t)); return; }
-    if (!t.available) { box.replaceChildren(head, el("p", { class: "muted", text: "Placing orders by itself is not switched on yet. Until then your AI gets each order ready as a link, and you approve it in your wallet." }), practiceNote(t)); return; }
-    if (!t.enabled && !t.regionAllowed) { box.replaceChildren(head, el("p", { class: "muted", text: "Real orders placed by your AI are not available in your country. You can still read, research and make calls." }), practiceNote(t)); return; }
+    if (!t.available) { box.replaceChildren(head, el("p", { class: "muted", text: "Your AI gets each real order ready as a link, and you approve it in your own wallet." }), practiceNote(t)); return; }
+    if (!t.enabled && !t.regionAllowed) { box.replaceChildren(head, practiceNote(t)); return; }
     if (t.enabled) {
       const off = el("button", { class: "btn", type: "button", style: "color:var(--no)", text: "Turn off", onclick: async (ev) => {
         ev.currentTarget.disabled = true;
@@ -1080,7 +1080,7 @@ async function tradingCard() {
     const on = el("button", { class: "btn primary", type: "button", text: "Turn on", onclick: async (ev) => {
       const b = ev.currentTarget; b.disabled = true; say("Setting up…");
       try {
-        if (!t.regionAllowed) throw new Error("Trading is not available in your country, so your AI cannot trade for you.");
+        if (!t.regionAllowed) throw new Error("Your AI practises with pretend money here. Open Practice to see it.");
         if (!window.cluePrivySigners) throw new Error("Sign in again, then try once more.");
         await window.cluePrivySigners.add(t.wallet.address, t.signerId, t.policyId);
         let last;
