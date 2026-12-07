@@ -16,7 +16,7 @@
 
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Solana](https://img.shields.io/badge/built%20on-Solana-14F195.svg)](https://solana.com) [![World markets](https://img.shields.io/badge/markets%20on-World-000000.svg)](https://docs.world.xyz) [![Tests](https://img.shields.io/badge/tests-159%20passing-brightgreen.svg)](#quality-and-security)
 
-![The Clue home page: markets that end soon, with live countdowns and one-tap Up or Down](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/calls.png)
+![The Clue home page: start a game night or open a room, then call live markets that end in minutes](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/calls.png)
 
 ## What Clue is
 
