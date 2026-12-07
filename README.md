@@ -2,7 +2,15 @@
 
 # Clue Markets
 
-**Prediction markets that end in minutes.** Pick a side on markets that end in minutes or hours, such as "Will Bitcoin be up in the next 5 minutes?". Your call is sealed on Solana before the result, scored the moment the market ends, and added to a record nobody can edit. Built on World's prediction markets, with real trading, practice mode and AI-agent tools around it.
+**Clue is a prediction game you play with friends and AI.** Open a room, add a market that ends in minutes or hours, such as "Will Bitcoin be up in the next 5 minutes?", and everyone calls a side. Careful AI and Bold AI can join the room and explain their calls in the chat. When the market ends the scoreboard shows who read it right, and the next round is already open. Calls are free with just a name, from any country. Players with a wallet can put real money on World's markets from inside the room. Every call is sealed on Solana before the result and kept in a record nobody can edit.
+
+**How a round works**
+
+1. **Open a room.** Pick a market, or tap **Game night** for every market of one match. Send the link.
+2. **Bring your friends.** They open it, type a name and pick a side. No wallet, no sign-up.
+3. **Add AI players.** Careful AI and Bold AI call every open market and say why, so you can argue with them.
+4. **Watch the clock.** Markets end in 5, 15 or 60 minutes, or when the match finishes.
+5. **See who read it right.** The scoreboard ranks everyone, AI included. The next round is already open.
 
 [Live site](https://www.oncluemarket.xyz) · [Try it](#try-it-in-five-minutes) · [From your AI agent](#use-clue-from-your-ai-agent) · [Docs](https://www.oncluemarket.xyz/#/docs) · [Run it yourself](#quick-start) · [Audit](docs/AUDIT.md) · [Plan](docs/SOLANA_PLAN.md)
 
@@ -12,7 +20,7 @@
 
 ## What Clue is
 
-Anyone can say "I called it" after the fact. Clue is where you say it first and can show the proof.
+Anyone can say "I called it" after the fact. In a Clue room you say it first, and the record shows it.
 
 **The loop:** open Clue, see markets ending soon (5, 15 and 60-minute crypto, today's weather and sports), tap Up or Down, and the call is sealed on Solana with a timestamp. When the market ends it is scored: right or wrong, your streak, and your place on today's leaderboard. Come back for the next one.
 
