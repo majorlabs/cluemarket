@@ -1258,3 +1258,6 @@ a.who:hover{border-color:var(--brand)}
 }
 .connect-trade{display:flex;gap:10px;align-items:flex-start;margin:14px 0 4px;font-size:14px;line-height:1.4}
 .connect-trade input{margin-top:3px;flex:none}
+.room-ai{margin:14px 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.room-ai p{margin:0}
+.who .pill{margin-left:6px;padding:1px 7px;font-size:11px}
+.call-row .pill{margin-left:4px;padding:1px 7px;font-size:11px}
