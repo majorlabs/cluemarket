@@ -507,6 +507,7 @@ function marketChart(m) {
       let pts = (await S.worldChart(m.ticker, range)).map((x) => ({ t: x.t, p: x.p }));
       if (!box.isConnected) return;
       if (pts.length && typeof m.yes === "number") pts = [...pts, { t: Math.floor(Date.now() / 1000), p: m.yes }];
+      if (pts.length < 2 && range === "1h" && !quiet) { range = "1d"; return load(); }
       if (pts.length < 2) { box.replaceChildren(el("div", { class: "chart-empty", text: "The chart fills in as people trade. Try a longer range." })); return; }
       lineChart(box, pts);
     } catch (e) { if (!quiet) box.replaceChildren(el("div", { class: "chart-empty", text: "The chart is not available right now." })); }
@@ -525,12 +526,14 @@ function spotCard(m) {
   const start = Math.min(...ts), S = window.clueSolana;
   const box = el("div", { class: "chart", "aria-live": "polite" }, el("p", { class: "loading", role: "status", text: "Loading…" }));
   const head = el("p", { class: "spot-now" });
-  const usd = (v) => "$" + v.toLocaleString(undefined, { minimumFractionDigits: v < 10 ? 4 : 2, maximumFractionDigits: v < 10 ? 4 : 2 });
+  let dp = 2;
+  const usd = (v) => "$" + v.toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
   async function load() {
     try {
       const pts = await S.spot(sym, Math.min(start, Math.floor(Date.now() / 1000) - 600));
       if (!box.isConnected || pts.length < 2) return;
       const base = (pts.find((x) => x.t >= start) || pts[0]).p, now = pts.at(-1).p, d = now - base;
+      dp = now < 10 ? 4 : 2;
       head.replaceChildren(el("b", { text: `${COINS[sym]} ${usd(now)}` }), " ", el("span", { class: d >= 0 ? "pos" : "neg", text: `${d >= 0 ? "▲ up" : "▼ down"} ${usd(Math.abs(d))} since the start` }));
       lineChart(box, pts, { fmt: usd, base, startT: start });
     } catch { if (box.isConnected && !box.querySelector("svg")) box.replaceChildren(el("div", { class: "chart-empty", text: "The live price is not available right now." })); }
