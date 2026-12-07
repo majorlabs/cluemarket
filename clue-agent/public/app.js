@@ -500,6 +500,7 @@ function marketChart(m) {
   const S = window.clueSolana, box = el("div", { class: "chart", "aria-live": "polite" }), bar = el("div", { class: "seg chart-range", role: "group", "aria-label": "Time range" });
   const left = m.closeTime ? m.closeTime - Date.now() / 1000 : Infinity;
   let range = left < 3 * 3600 ? "1h" : left < 3 * 86400 ? "1d" : "1w";
+  const live = [];
   async function load(quiet) {
     bar.replaceChildren(...[["1h", "1H"], ["1d", "1D"], ["1w", "1W"], ["1m", "1M"], ["3m", "3M"]].map(([k, t]) => el("button", { type: "button", "aria-pressed": String(range === k), text: t, onclick: () => { range = k; load(); } })));
     if (!quiet) box.replaceChildren(el("p", { class: "loading", role: "status", text: "Loading…" }));
@@ -507,13 +508,18 @@ function marketChart(m) {
       let pts = (await S.worldChart(m.ticker, range)).map((x) => ({ t: x.t, p: x.p }));
       if (!box.isConnected) return;
       if (pts.length && typeof m.yes === "number") pts = [...pts, { t: Math.floor(Date.now() / 1000), p: m.yes }];
-      if (pts.length < 2 && range === "1h" && !quiet) { range = "1d"; return load(); }
+      if (pts.length < 2 && (range === "1h" || range === "1d")) {
+        try { const now = await S.worldMarket(m.ticker); if (typeof now.yes === "number") live.push({ t: Math.floor(Date.now() / 1000), p: now.yes }); } catch { /* keep what we have */ }
+        if (!box.isConnected) return;
+        if (live.length >= 2) { lineChart(box, live.slice(-200)); return; }
+        box.replaceChildren(el("div", { class: "chart-empty", text: "Watching live. The line starts in a few seconds." })); return;
+      }
       if (pts.length < 2) { box.replaceChildren(el("div", { class: "chart-empty", text: "The chart fills in as people trade. Try a longer range." })); return; }
       lineChart(box, pts);
     } catch (e) { if (!quiet) box.replaceChildren(el("div", { class: "chart-empty", text: "The chart is not available right now." })); }
   }
   load();
-  const timer = setInterval(() => { if (!box.isConnected) clearInterval(timer); else if (range === "1h" || range === "1d") load(true); }, 20000);
+  const timer = setInterval(() => { if (!box.isConnected) clearInterval(timer); else if (range === "1h" || range === "1d") load(true); }, 10000);
   return el("section", { class: "card mk-chart" }, el("div", { class: "mk-chart-top" }, el("h2", { text: "Chance of Yes over time" }), bar), box);
 }
 
