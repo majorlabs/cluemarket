@@ -214,7 +214,7 @@ function openAccountMenu() {
       el("button", { class: "btn ghost", type: "button", text: "Close", onclick: () => dialog.close() })));
   if (!dialog.open) dialog.showModal();
 }
-// Lets a person use Clue from Claude, Codex, Cursor and other AI agents over MCP. A key reads markets, runs research within
+// Lets a person use Clue from Claude, ChatGPT, Grok, Antigravity, Codex, Cursor and other AI agents over MCP. A key reads markets, runs research within
 // the free allowance and keeps the Journal. It cannot trade or move money. The key is shown once, when it is made.
 const MCP_URL = `${location.origin}/api/mcp`;
 const copyBtn = (text, label = "Copy") => el("button", { class: "btn small", type: "button", text: label, onclick: async (ev) => { try { await navigator.clipboard.writeText(text); ev.currentTarget.textContent = "Copied"; } catch { ev.currentTarget.textContent = "Select and copy"; } } });
@@ -244,12 +244,14 @@ async function openAssistants(fresh) {
     el("h2", { text: "Connect your AI" }),
     el("p", { class: "muted", text: "In Claude or ChatGPT, open Settings, then Connectors, and add a custom connector. Paste this address. A Clue page opens: approve it and you are connected." }),
     el("div", { class: "acct-addr" }, el("span", { class: "label", text: "Address to paste" }), el("code", { text: MCP_URL }), copyBtn(MCP_URL)),
-    el("details", { class: "mcp-adv", open: Boolean(fresh?.token) }, el("summary", { text: "Other apps, Claude Code and the Clue plugin" }),
+    el("details", { class: "mcp-adv", open: Boolean(fresh?.token) }, el("summary", { text: "Grok, Antigravity, Cursor, Codex, Claude Code and the Clue plugin" }),
     el("p", { class: "muted", text: "These apps connect with a personal key instead. Make one below, then copy the lines for your app. Keep the key private: it lets that app use your Clue account for research, your Journal and preparing links. It can never move money." }),
     shown,
     snippet("Clue plugin for Claude Code", `export CLUE_KEY=${key}\nclaude plugin marketplace add majorlabs/cluemarket\nclaude plugin install clue@clue`),
     snippet("Claude Code, without the plugin", `claude mcp add --transport http clue ${MCP_URL} --header "Authorization: Bearer ${key}"`),
     snippet("Codex", `[mcp_servers.clue]\nurl = "${MCP_URL}"\nhttp_headers = { "Authorization" = "Bearer ${key}" }`),
+    snippet("Antigravity (Agent panel, MCP Servers, Manage, View raw config)", JSON.stringify({ mcpServers: { clue: { serverUrl: MCP_URL, headers: { Authorization: `Bearer ${key}` } } } }, null, 2)),
+    snippet("Grok (xAI API, remote MCP tool)", JSON.stringify({ type: "mcp", server_url: MCP_URL, server_label: "clue", authorization: key }, null, 2)),
     snippet("Cursor and similar apps", JSON.stringify({ mcpServers: { clue: { url: MCP_URL, headers: { Authorization: `Bearer ${key}` } } } }, null, 2)),
     ),
     el("h3", { text: "Connected AIs and keys" }), list,
@@ -1034,11 +1036,11 @@ const DOCS = [
     "When a market resolves, your call is scored against the market's price at the time, so you can see whether you are beating the crowd. Everything in the Journal is private to you unless you choose to share it.",
   ]],
   ["agents", "Agents: use Clue from your AI", [
-    "Clue works inside Claude, ChatGPT, Cursor and other AI assistants. You chat the way you normally do and your assistant uses Clue for you.",
+    "Clue works inside Claude, ChatGPT, Grok, Antigravity, Cursor and other AI assistants. You chat the way you normally do and your assistant uses Clue for you.",
     ["ul", "“What can I call in the next hour?”", "“Challenge my friend on the BTC market.” (it gives you a link to send)", "“Research Bitcoin above 100k this month and draft my take.”", "“Who is top of the leaderboard today?”", "“Put $5 on Yes.” (it gets the order ready; you approve it in your wallet)", "“Make a card for my position.”"],
     "Getting your wallet ready. Your assistant works with your Clue account, so you need to sign in once. With email or Google, Clue makes a wallet for you, with nothing to install. If you already use Phantom or Solflare, sign in with that instead. You do not connect a wallet to your assistant: when a buy is needed, the assistant gives you a link and you approve it in your own wallet.",
     ["ol", "Sign in to Clue.", "In Claude or ChatGPT, open Settings, then Connectors, and add a custom connector. Paste the address from the Agents page.", "A Clue page opens. Tap Approve.", "Ask away. Disconnect it any time from Agents."],
-    "Other apps, such as Cursor or Codex, connect with a personal key you make on the Agents page. Claude Code users can also add the Clue plugin, which brings ready-made commands: /clue:research, /clue:take, /clue:leaders, /clue:portfolio, /clue:card, /clue:record, /clue:brief and /clue:trade. The Agents page shows the exact lines to copy.",
+    "Other apps, such as Grok, Antigravity, Cursor or Codex, connect with a personal key you make on the Agents page. Claude Code users can also add the Clue plugin, which brings ready-made commands: /clue:research, /clue:take, /clue:leaders, /clue:portfolio, /clue:card, /clue:record, /clue:brief and /clue:trade. The Agents page shows the exact lines to copy.",
     "Your assistant can find markets that end soon, set up a duel, research, read the leaderboard, draft a take, make a card and get an order ready. By default it never buys, seals or sends anything itself: it gives you a link, you check it, and you approve in your own wallet. If you use the wallet Clue made for you, you can also turn on AI trading on the Agents page: you set the most per order and the most per day, and your AI can then buy and sell by itself inside those limits. It can never send money anywhere, and you can turn it off at any time.",
   ]],
   ["safety", "How your money and keys are kept safe", [
@@ -1186,7 +1188,7 @@ function agentsView() {
   document.title = "Clue Markets — use Clue from your AI";
   const intro = el("section", { class: "card agents-hero" },
     el("h1", { text: "Use Clue from your AI" }),
-    el("p", { class: "muted", text: "Connect Claude, ChatGPT, Cursor or another AI assistant and just ask. It can find markets that end soon, research one, set up a duel with a friend, read the leaderboard and your Portfolio, make a card, and get a buy ready for you to approve." }),
+    el("p", { class: "muted", text: "Connect Claude, ChatGPT, Grok, Antigravity, Cursor or another AI assistant and just ask. It can find markets that end soon, research one, set up a duel with a friend, read the leaderboard and your Portfolio, make a card, and get a buy ready for you to approve." }),
     el("div", { class: "agents-try" }, ...["What can I call in the next hour?", "Challenge my friend on the BTC market", "Research the Fed's December decision", "Who is top of the leaderboard today?", "Make a card for my position"].map((t) => el("span", { class: "chip", text: `“${t}”` }))));
   const how = el("section", { class: "card agents-sec" },
     el("h2", { text: "How it works" }),
