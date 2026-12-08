@@ -183,27 +183,59 @@ export async function worldRoute(req, res, url, { json, getBody }, env = process
       const events = lists.flat();
       json(res, 200, { now: Math.floor(Date.now() / 1000), markets: endingSoon(events).slice(0, 40) }); return true;
     }
+    if (req.method === 'GET' && url.pathname === '/api/world/stats') {
+      // Counts every open event by category, a page at a time. Cached for five minutes.
+      const hit = cache.get('stats');
+      if (hit && Date.now() - hit.t < 300000) { json(res, 200, hit.v); return true; }
+      const cats = Object.keys((await meta('/api/v1/categories?status=active', env, 300000)).categories || {}).filter((c) => /^[a-z0-9-]{1,30}$/.test(c));
+      const counts = {}; let trades = 0;
+      await Promise.all(cats.map(async (c) => {
+        let n = 0;
+        for (let cur = 0, i = 0; cur != null && i < 25; i++) {
+          const d = await meta(`/api/v1/events?${new URLSearchParams({ limit: '200', status: 'active', category: c, cursor: String(cur) })}`, env, 300000).catch(() => ({}));
+          const ev = d.events || [];
+          n += ev.length; for (const e of ev) trades += num(e.trades24h) || 0;
+          cur = ev.length && Number.isInteger(d.cursor) && d.cursor > cur ? d.cursor : null;
+        }
+        if (n) counts[c] = n;
+      }));
+      const v = { total: Object.values(counts).reduce((a, b) => a + b, 0), counts, trades24h: trades };
+      if (v.total) cache.set('stats', { t: Date.now(), v });
+      json(res, 200, v); return true;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/world/busiest') {
+      const d = await meta(`/api/v1/events?${new URLSearchParams({ limit: '12', withNestedMarkets: 'true', status: 'active', sortBy: 'volume24h', sortOrder: 'desc' })}`, env, 60000);
+      json(res, 200, { events: (d.events || []).map((e) => ({ ...normalizeEvent(e), trades24h: num(e.trades24h) || 0 })).filter((e) => e.markets.length).slice(0, 6) }); return true;
+    }
     if (req.method === 'GET' && url.pathname === '/api/world/events') {
       const cat = url.searchParams.get('category') || '';
       const q0 = (url.searchParams.get('q') || '').trim();
-      const fetchCat = async (c, limit) => {
+      const cur = /^\d{1,6}$/.test(url.searchParams.get('cursor') || '') ? Number(url.searchParams.get('cursor')) : null;
+      let next = null;
+      const fetchCat = async (c, limit, from = 0) => {
         const p = new URLSearchParams({ limit: String(limit), withNestedMarkets: 'true', status: 'active' });
         if (c) p.set('category', c);
-        return ((await meta(`/api/v1/events?${p}`, env)).events || []).map(normalizeEvent).filter((e) => e.markets.length);
+        if (from) p.set('cursor', String(from));
+        const d = await meta(`/api/v1/events?${p}`, env);
+        const raw = d.events || [];
+        next = raw.length && Number.isInteger(d.cursor) && d.cursor > from ? d.cursor : null;
+        return raw.map(normalizeEvent).filter((e) => e.markets.length);
       };
       let events;
-      if (/^[a-z-]{1,30}$/.test(cat)) events = await fetchCat(cat, 40);
+      if (/^[a-z-]{1,30}$/.test(cat)) events = await fetchCat(cat, 40, cur || 0);
+      else if (cur != null && !q0) events = await fetchCat('', 40, cur);
       else {
         // Without a category, take a share of every category so the first page is not all one kind, and so a search reaches all of them.
         const cats = Object.keys((await meta('/api/v1/categories?status=active', env, 300000)).categories || {});
         const lists = (await Promise.all(cats.filter((c) => /^[a-z-]{1,30}$/.test(c)).map((c) => fetchCat(c, q0 ? 40 : 12).catch(() => [])))).filter((l) => l.length);
         events = [];
         for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) events.push(l[i]);
+        next = q0 ? null : 0;
         if (!events.length) events = await fetchCat('', 40);
       }
       const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 100);
       if (q) events = events.filter((e) => `${e.title} ${e.subtitle} ${e.markets.map((m) => m.title).join(' ')}`.toLowerCase().includes(q));
-      json(res, 200, { events }); return true;
+      json(res, 200, { events, cursor: next }); return true;
     }
     const cm = url.pathname.match(/^\/api\/world\/market\/([A-Za-z0-9-]+)\/(chart|book)$/);
     if (req.method === 'GET' && cm) {
