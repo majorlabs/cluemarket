@@ -459,6 +459,9 @@ function marketRow(m, e) {
     el("span", { class: "mk-prices" }, el("b", { class: "yes", text: `Yes ${cents(m.yes)}` }), el("b", { class: "no", text: `No ${cents(m.no)}` })));
 }
 
+let statsP = null;
+const worldStats = () => (statsP ||= api("/api/world/stats").catch((e) => { statsP = null; throw e; }));
+
 async function marketsView(qs, stale) {
   document.title = "Clue Markets — all markets";
   const cat = qs.get("c") || "", q = (qs.get("q") || "").trim();
@@ -468,23 +471,42 @@ async function marketsView(qs, stale) {
     el("p", { class: "lead", text: "Crypto, politics, the economy, sports, weather and more. Open one to see the chance, research it, make your call or put real money on it. Markets that end soon are on the Calls page." }),
     el("div", { class: "landing-actions" }, el("a", { class: "btn primary", href: "#/", text: "Calls that end soon" }), el("a", { class: "btn", href: "#/ask", text: "Research a question" }), el("a", { class: "btn", href: "#/practice", text: "Practice money" }), el("a", { class: "btn", href: "#/leaders", text: "Leaderboard" }))) : null;
   const chips = el("nav", { class: "chips", "aria-label": "Categories" });
-  const drawChips = (cats) => chips.replaceChildren(...[["", "All"], ...cats.map((c) => [c, CAT_LABEL[c] || c[0].toUpperCase() + c.slice(1)])].map(([c, label]) => el("a", { class: "chipb", href: c ? `#/markets?c=${c}` : "#/markets", "aria-current": c === cat ? "page" : null, text: label })));
+  const drawChips = (cats) => chips.replaceChildren(...[["", "All"], ...cats.map((c) => [c, CAT_LABEL[c] || c[0].toUpperCase() + c.slice(1)])].map(([c, label]) => el("a", { class: "chipb", href: c ? `#/markets?c=${c}` : "#/markets", "aria-current": c === cat ? "page" : null, text: counts[c] || (!c && counts[""]) ? `${label} ${(c ? counts[c] : counts[""]).toLocaleString()}` : label })));
+  let counts = {};
   drawChips(Object.keys(CAT_LABEL));
   const search = el("input", { type: "search", class: "take-search", placeholder: "Search markets", value: q, "aria-label": "Search markets" });
   search.addEventListener("keydown", (e) => { if (e.key === "Enter") location.hash = `#/markets?${cat ? `c=${cat}&` : ""}q=${encodeURIComponent(search.value.trim())}`; });
   const grid = el("div", { class: "mk-grid", "aria-busy": "true" }, Array.from({ length: 6 }, () => el("div", { class: "skeleton" })));
   const takes = el("section", { class: "mk-takes" });
   app.replaceChildren(...[hero, el("div", { class: "mk-bar" }, chips, search), grid, takes].filter(Boolean));
-  api("/api/world/categories").then((d) => { if (!stale() && d.categories.length) drawChips(d.categories); }).catch(() => {});
+  let catList = Object.keys(CAT_LABEL);
+  api("/api/world/categories").then((d) => { if (!stale() && d.categories.length) drawChips(catList = d.categories); }).catch(() => {});
+  worldStats().then((d) => { if (stale() || !d.total) return; counts = { ...d.counts, "": d.total }; drawChips(catList); }).catch(() => {});
   try {
     const d = await api(`/api/world/events?${cat ? `category=${encodeURIComponent(cat)}&` : ""}${q ? `q=${encodeURIComponent(q)}` : ""}`);
     if (stale()) return;
     grid.removeAttribute("aria-busy");
     if (!d.events.length) { grid.replaceChildren(el("div", { class: "card empty" }, el("h2", { text: "No open markets found" }), el("p", { class: "muted", text: "Try another word or category, or ask Clue to research the question." }), el("a", { class: "btn primary", href: `#/ask${q ? `?q=${encodeURIComponent(q)}` : ""}`, text: "Ask Clue" }))); return; }
-    grid.replaceChildren(...d.events.map((e) => el("section", { class: "card mk-card" },
+    const seen = new Set(), more = el("div", { class: "mk-more" });
+    const card = (e) => el("section", { class: "card mk-card" },
       el("div", { class: "mk-head" }, e.image ? el("img", { src: e.image, alt: "", width: 40, height: 40, loading: "lazy", onerror: (ev) => ev.currentTarget.remove() }) : null, el("div", null, el("h2", { text: e.title }), e.subtitle ? el("p", { class: "muted small", text: e.subtitle }) : null)),
       el("div", { class: "mk-rows" }, ...e.markets.slice(0, 4).map((m) => marketRow(m, e))),
-      e.markets.length > 4 ? el("a", { class: "small", href: `#/m/${encodeURIComponent(e.markets[0].ticker)}`, text: `${e.markets.length - 4} more in this event →` }) : null)));
+      e.markets.length > 4 ? el("a", { class: "small", href: `#/m/${encodeURIComponent(e.markets[0].ticker)}`, text: `${e.markets.length - 4} more in this event →` }) : null);
+    const add = (evs) => evs.filter((e) => !seen.has(e.ticker) && seen.add(e.ticker)).map(card);
+    grid.replaceChildren(...add(d.events));
+    const showMore = (cur) => {
+      if (cur == null) { more.replaceChildren(); return; }
+      const b = el("button", { class: "btn", type: "button", text: "Show more", onclick: async () => {
+        b.disabled = true; b.textContent = "Loading…";
+        try {
+          const n = await api(`/api/world/events?${cat ? `category=${encodeURIComponent(cat)}&` : ""}cursor=${cur}`);
+          if (stale()) return;
+          grid.append(...add(n.events)); showMore(n.cursor);
+        } catch { b.disabled = false; b.textContent = "Show more"; }
+      } });
+      more.replaceChildren(b);
+    };
+    grid.after(more); showMore(q ? null : d.cursor);
   } catch (e) { if (!stale()) grid.replaceWith(errBox("Couldn’t load markets", e.message, route)); return; }
   if (!cat && !q) {
     try {
@@ -1619,6 +1641,8 @@ async function callsView(stale) {
   const filters = el("div", { class: "calls-filters" });
   const list = el("div", { class: "calls-list" }, el("p", { class: "loading", role: "status", text: "Finding markets that end soon…" }));
   const left = (m) => m.closeTime - (Date.now() / 1000 + st.skew);
+  const liveLine = el("p", { class: "live-line muted small" });
+  const busy = el("section", { class: "busy", hidden: true });
 
   const drawStrip = () => {
     if (!st.addr) { strip.hidden = true; strip.replaceChildren(); return; }
@@ -1705,8 +1729,17 @@ async function callsView(stale) {
       el("div", { class: "landing-actions" },
         el("button", { class: "btn primary", type: "button", text: "Start a game night", onclick: () => { const ev = eventsFrom(st.markets); if (!ev.length) { startRoomDialog({ mode: "chat" }); return; } startRoomDialog({ mode: "night", markets: ev }); } }),
         el("button", { class: "btn", type: "button", text: "Open a room", onclick: () => startRoomDialog({ mode: "chat" }) })),
-      el("p", { class: "hero-links" }, el("a", { href: "#/practice", text: "Practice" }), el("span", { "aria-hidden": "true", text: "·" }), el("a", { href: "#/leaders", text: "Leaderboard" }))),
-    filters, list);
+      el("p", { class: "hero-links" }, el("a", { href: "#/practice", text: "Practice" }), el("span", { "aria-hidden": "true", text: "·" }), el("a", { href: "#/leaders", text: "Leaderboard" })),
+      liveLine),
+    busy, filters, list);
+  worldStats().then((d) => { if (!stale() && d.total) liveLine.replaceChildren(el("span", { class: "live-dot", "aria-hidden": "true" }), el("span", { text: `${d.total.toLocaleString()} live markets` }), d.trades24h ? el("span", { text: ` · ${d.trades24h.toLocaleString()} trades today` }) : null, " · ", el("a", { href: "#/markets", text: "See them all" })); }).catch(() => {});
+  api("/api/world/busiest").then((d) => {
+    if (stale() || !d.events.length) return;
+    busy.replaceChildren(el("h2", { text: "Busiest today" }), el("div", { class: "busy-row" }, ...d.events.map((e) => { const m = e.markets[0]; return el("a", { class: "card busy-card", href: `#/m/${encodeURIComponent(m.ticker)}` },
+      el("div", { class: "busy-head" }, e.image ? el("img", { src: e.image, alt: "", width: 28, height: 28, loading: "lazy", onerror: (ev) => ev.currentTarget.remove() }) : null, el("b", { text: e.title })),
+      el("span", { class: "muted small", text: e.markets.length > 1 ? m.title : "Yes" }), el("span", { class: "busy-pct", text: pct(m.yes) })); })));
+    busy.hidden = false;
+  }).catch(() => {});
   drawFilters();
   loadMarkets();
   solAddress(user ? 12000 : 0).then((a) => { if (a && !stale()) { st.addr = a; drawStrip(); loadMine(); } }).catch(() => {});
