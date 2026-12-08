@@ -29,7 +29,7 @@ This is the record of the audit of the Solana build: what was run, what it found
 
 ## What remains, and why
 
-- **`@solana/web3.js` 1.98.4 pulls in `jayson`, `uuid` and `stream-json` with moderate advisories** (denial of service on crafted input, a buffer check that only applies when a caller passes its own buffer). Clue only talks to its own configured Solana RPC through it. npm's suggested fix is a breaking major version, so this is left for after the hackathon and noted here.
+- **`@solana/web3.js` 1.98.4 pulls in `jayson`, `uuid` and `stream-json` with moderate advisories** (denial of service on crafted input, a buffer check that only applies when a caller passes its own buffer). Clue only talks to its own configured Solana RPC through it. npm's suggested fix is a breaking major version, so this is left for a later release and noted here.
 - **`@near-js/crypto` pulls in `elliptic` (low).** It is used only by the older NEAR wallet sign-in route on the server. Removing that route is the clean fix and is planned.
 - **Older code from an earlier version of Clue** was deleted. The server, the web app and the MCP tools now contain only the Solana product.
 - **ZAP medium findings (page security policy).** The policy allows inline styles (`style-src-elem` and `style-src-attr`) because the wallet sign-in window needs them, and allows `https:` for connections because the app talks to World, Solana RPC and Privy. These were narrowed where possible: an unused image host was dropped, and `object-src 'none'` and `form-action 'self'` were added. Listing every wallet and RPC host is possible but would break sign-in whenever a provider changes a host, so it is left as is.
