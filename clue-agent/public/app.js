@@ -368,7 +368,7 @@ function leaderRows(leaders) {
 }
 
 async function homeView(stale) {
-  document.title = "Clue — forecasters you can check";
+  document.title = "Clue · forecasters you can check";
   const feed = el("div", { class: "take-feed" }, el("p", { class: "loading", role: "status", text: "Loading…" }));
   const follows = followed();
   const board = el("div", { class: "card side-card" }, el("p", { class: "loading", role: "status", text: "Loading…" }));
@@ -398,7 +398,7 @@ async function homeView(stale) {
 }
 
 async function leadersView(stale, period = "day") {
-  document.title = "Leaderboard — Clue";
+  document.title = "Leaderboard · Clue";
   const box = el("div", { class: "card side-card" }, el("p", { class: "loading", role: "status", text: "Loading…" }));
   const tabs = el("div", { class: "seg", role: "group", "aria-label": "Period" }, ...[["day", "Today"], ["all", "All time"]].map(([k, t]) => el("button", { type: "button", "aria-pressed": String(period === k), text: t, onclick: () => leadersView(stale, k) })));
   app.replaceChildren(el("h1", { text: "Leaderboard" }), el("p", { class: "muted", text: "Ranked by how often a wallet’s sealed calls came true, once the markets end. Every call on it was sealed on Solana before the result, so nobody can fake a record." }), tabs, box);
@@ -407,7 +407,7 @@ async function leadersView(stale, period = "day") {
 }
 
 async function forecasterView(addr, stale) {
-  document.title = `${shortAddr(addr)} — Clue`;
+  document.title = `${shortAddr(addr)} · Clue`;
   const box = el("div", { class: "take-feed" }, el("p", { class: "loading", role: "status", text: "Loading…" }));
   const copy = el("div", { class: "card copy-card", hidden: true });
   app.replaceChildren(el("a", { class: "crumb", href: "#/leaders", text: "← Leaderboard" }), el("div", { class: "who-head" }, el("h1", { text: shortAddr(addr) }), followButton(addr)), el("p", { class: "muted" }, "Wallet ", el("a", { href: `https://solscan.io/account/${encodeURIComponent(addr)}`, target: "_blank", rel: "noopener noreferrer", text: "view on Solscan ↗" })), copy, box);
@@ -485,7 +485,7 @@ let statsP = null;
 const worldStats = () => (statsP ||= api("/api/world/stats").catch((e) => { statsP = null; throw e; }));
 
 async function marketsView(qs, stale) {
-  document.title = "Clue Markets — all markets";
+  document.title = "Clue Markets · all markets";
   const cat = qs.get("c") || "", q = (qs.get("q") || "").trim();
   const hero = !cat && !q ? el("section", { class: "landing" },
     el("p", { class: "eyebrow", text: "All markets" }),
@@ -621,7 +621,7 @@ async function marketPageView(ticker, stale, qs = new URLSearchParams()) {
   try { m = await S.worldMarket(ticker); if (!m) throw new Error("This market was not found."); }
   catch (e) { if (!stale()) app.replaceChildren(crumb, errBox("Couldn’t load this market", e.message, route)); return; }
   if (stale()) return;
-  document.title = `${m.title} — Clue`;
+  document.title = `${m.title} · Clue`;
   const st = { side: qs.get("side") === "no" ? "no" : "yes", usd: Math.min(10000, Math.max(1, Number(qs.get("usd")) || 10)), pay: "usdc", busy: false, allowed: true, addr: null, positions: [] };
   const open = m.status === "active" && m.yes && m.no;
   const status = el("p", { class: "take-status", role: "status" }), say = (t, bad) => { status.textContent = t || ""; status.classList.toggle("bad", !!bad); };
@@ -787,7 +787,7 @@ function historyCard(S, addr, stale) {
 }
 
 async function worldPortfolioView(stale) {
-  document.title = "Portfolio — Clue";
+  document.title = "Portfolio · Clue";
   if (!user) {
     app.replaceChildren(el("div", { class: "card empty" }, el("h2", { text: "Your portfolio" }), el("p", { class: "muted", text: "Sign in to see what you hold and how it is doing." }), el("button", { class: "btn primary", type: "button", text: "Sign in", onclick: openAccountDialog })));
     document.addEventListener("clue:account", () => { if (location.hash.startsWith("#/portfolio")) route(); }, { once: true });
@@ -823,7 +823,7 @@ async function takeView(qs, stale) {
   try { m = await S.worldMarket(ticker); if (!m || !m.yes) throw new Error("This market is not open."); }
   catch (e) { if (!stale()) app.replaceChildren(back, errBox("Couldn’t load this market", e.message, route)); return; }
   if (stale()) return;
-  document.title = "Make a take — Clue";
+  document.title = "Make a take · Clue";
   const st = { side: qs.get("side") === "no" ? "no" : "yes", conf: Math.min(99, Math.max(1, Number(qs.get("conf")) || 60)), stake: 5, wallet: null, sealed: null, takeId: null, busy: false, allowed: true, sources: [], pay: "usdc" };
   const text = el("textarea", { class: "take-text", maxlength: "280", rows: "3", placeholder: "Your take, in a sentence", "aria-label": "Your take" });
   text.value = (qs.get("t") || "").slice(0, 280);
@@ -904,7 +904,7 @@ async function takePageView(id, stale) {
   try { d = await api(`/api/takes/${encodeURIComponent(id)}`); } catch (e) { if (!stale()) app.replaceChildren(el("a", { class: "crumb", href: "#/", text: "← Home" }), errBox("Couldn’t find this take", e.message, route)); return; }
   if (stale()) return;
   const r = d.take.record, mk = d.market, s = d.standing;
-  document.title = `“${r.text.slice(0, 60)}” — Clue`;
+  document.title = `“${r.text.slice(0, 60)}” · Clue`;
   const st = { stake: 5, wallet: null, busy: false, allowed: true, market: null, pay: "usdc" };
   const live = mk ? mk[r.side] : null;
   const verdict = s.status === "resolved" ? (s.right ? `Called it. A $100 stake at ${r.priceCents}¢ would have returned ${s.returnPct >= 0 ? "+" : ""}${s.returnPct}%.` : "The market went the other way.") : mk && mk.closeTime ? `Open. The market closes ${onDay(mk.closeTime * 1000)}.` : "Open.";
@@ -1185,7 +1185,7 @@ async function tradingCard() {
 }
 
 function agentsView() {
-  document.title = "Clue Markets — use Clue from your AI";
+  document.title = "Clue Markets · use Clue from your AI";
   const intro = el("section", { class: "card agents-hero" },
     el("h1", { text: "Use Clue from your AI" }),
     el("p", { class: "muted", text: "Connect Claude, ChatGPT, Grok, Antigravity, Cursor or another AI assistant and just ask. It can find markets that end soon, research one, set up a duel with a friend, read the leaderboard and your Portfolio, make a card, and get a buy ready for you to approve." }),
@@ -1870,7 +1870,7 @@ async function roomView(id, stale, qs) {
     const r = data.room, kind = r.kind === "duel" ? "Duel" : r.kind === "night" ? "Game night" : "Room";
     head.replaceChildren(el("p", { class: "eyebrow", text: kind }), el("h1", { text: r.title }),
       el("p", { class: "muted", text: `${data.members.length} ${data.members.length === 1 ? "person" : "people"} in this room. Free calls need only a name. You can also trade for real from your own wallet.` }), share());
-    document.title = `${r.title} — Clue`;
+    document.title = `${r.title} · Clue`;
   }
   function drawJoin() {
     if (!data || data.joined) { joinBox.hidden = true; joinBox.replaceChildren(); return; }
