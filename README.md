@@ -36,7 +36,7 @@ You and your friends ──▶ Room ◀── Careful AI and Bold AI (NEAR AI)
 
 [Live site](https://www.oncluemarket.xyz) · [Try it](#try-it-in-five-minutes) · [From your AI agent](#use-clue-from-your-ai-agent) · [Docs](https://www.oncluemarket.xyz/#/docs) · [Run it yourself](#quick-start) · [Audit](docs/AUDIT.md) · [Plan](docs/SOLANA_PLAN.md)
 
-[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Solana](https://img.shields.io/badge/built%20on-Solana-14F195.svg)](https://solana.com) [![World markets](https://img.shields.io/badge/markets%20on-World-000000.svg)](https://docs.world.xyz) [![Tests](https://img.shields.io/badge/tests-183%20passing-brightgreen.svg)](#quality-and-security)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Solana](https://img.shields.io/badge/built%20on-Solana-14F195.svg)](https://solana.com) [![World markets](https://img.shields.io/badge/markets%20on-World-000000.svg)](https://docs.world.xyz) [![Tests](https://img.shields.io/badge/tests-187%20passing-brightgreen.svg)](#quality-and-security)
 
 ![The Clue home page: start a game night or open a room, then call live markets that end in minutes](https://raw.githubusercontent.com/majorlabs/cluemarket/main/docs/images/calls.png)
 
