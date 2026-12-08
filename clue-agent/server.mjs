@@ -259,7 +259,7 @@ const handler=async(req,res)=>{ try {
  if((req.method==='GET'||req.method==='HEAD') && roomLink) {   // a room's share link: a page whose preview says what the room is, then it opens the room
   const row=await store.get('SELECT title, kind FROM rooms WHERE id=?',roomLink[1]).catch(()=>null);
   const esc=(t)=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const title=row?(row.kind==='duel'?'Duel: ':row.kind==='night'?'Game night: ':'')+row.title+' — join on Clue':'Join the room on Clue';
+  const title=row?(row.kind==='duel'?'Duel: ':row.kind==='night'?'Game night: ':'')+row.title+' · join on Clue':'Join the room on Clue';
   const desc='Pick your side before the clock runs out. Free, no wallet needed.';
   let html=(await readFile(new URL('./public/index.html',import.meta.url),'utf8'));
   html=html.replace(/<title>[^<]*<\/title>/,'<title>'+esc(title)+'</title>').replace(/(property="og:title" content=")[^"]*/,'$1'+esc(title)).replace(/(name="twitter:title" content=")[^"]*/,'$1'+esc(title)).replace(/(property="og:description" content=")[^"]*/,'$1'+desc).replace(/(name="twitter:description" content=")[^"]*/,'$1'+desc).replace(/(property="og:url" content=")[^"]*/,'$1'+esc(connectOrigin+url.pathname)).replace(/(name="description" content=")[^"]*/,'$1'+desc);
