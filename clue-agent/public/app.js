@@ -471,7 +471,7 @@ async function marketsView(qs, stale) {
     el("p", { class: "lead", text: "Crypto, politics, the economy, sports, weather and more. Open one to see the chance, research it, make your call or put real money on it. Markets that end soon are on the Calls page." }),
     el("div", { class: "landing-actions" }, el("a", { class: "btn primary", href: "#/", text: "Calls that end soon" }), el("a", { class: "btn", href: "#/ask", text: "Research a question" }), el("a", { class: "btn", href: "#/practice", text: "Practice money" }), el("a", { class: "btn", href: "#/leaders", text: "Leaderboard" }))) : null;
   const chips = el("nav", { class: "chips", "aria-label": "Categories" });
-  const drawChips = (cats) => chips.replaceChildren(...[["", "All"], ...cats.map((c) => [c, CAT_LABEL[c] || c[0].toUpperCase() + c.slice(1)])].map(([c, label]) => el("a", { class: "chipb", href: c ? `#/markets?c=${c}` : "#/markets", "aria-current": c === cat ? "page" : null, text: counts[c] || (!c && counts[""]) ? `${label} ${(c ? counts[c] : counts[""]).toLocaleString()}` : label })));
+  const drawChips = (cats) => chips.replaceChildren(...[["", "All"], ...cats.map((c) => [c, CAT_LABEL[c] || c[0].toUpperCase() + c.slice(1)])].map(([c, label]) => el("a", { class: "chipb", href: c ? `#/markets?c=${c}` : "#/markets", "aria-current": c === cat ? "page" : null, text: label }, counts[c] ? el("span", { class: "n", text: counts[c].toLocaleString() }) : null)));
   let counts = {};
   drawChips(Object.keys(CAT_LABEL));
   const search = el("input", { type: "search", class: "take-search", placeholder: "Search markets", value: q, "aria-label": "Search markets" });
@@ -1732,7 +1732,7 @@ async function callsView(stale) {
       el("p", { class: "hero-links" }, el("a", { href: "#/practice", text: "Practice" }), el("span", { "aria-hidden": "true", text: "·" }), el("a", { href: "#/leaders", text: "Leaderboard" })),
       liveLine),
     busy, filters, list);
-  worldStats().then((d) => { if (!stale() && d.total) liveLine.replaceChildren(el("span", { class: "live-dot", "aria-hidden": "true" }), el("span", { text: `${d.total.toLocaleString()} live markets` }), d.trades24h ? el("span", { text: ` · ${d.trades24h.toLocaleString()} trades today` }) : null, " · ", el("a", { href: "#/markets", text: "See them all" })); }).catch(() => {});
+  worldStats().then((d) => { if (!stale() && d.total) liveLine.replaceChildren(el("span", { class: "live-dot", "aria-hidden": "true" }), el("span", { text: `${d.total.toLocaleString()} live markets ·` }), d.trades24h ? el("span", { text: `${d.trades24h.toLocaleString()} trades today ·` }) : null, el("a", { href: "#/markets", text: "See them all" })); }).catch(() => {});
   api("/api/world/busiest").then((d) => {
     if (stale() || !d.events.length) return;
     busy.replaceChildren(el("h2", { text: "Busiest today" }), el("div", { class: "busy-row" }, ...d.events.map((e) => { const m = e.markets[0]; return el("a", { class: "card busy-card", href: `#/m/${encodeURIComponent(m.ticker)}` },

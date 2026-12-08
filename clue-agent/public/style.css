@@ -1359,7 +1359,11 @@ html[data-theme="light"] .foot-big .mk-dark,html:not([data-theme="light"]) .foot
 @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
 .busy { margin: 1rem 0; }
 .busy h2 { font-size: 1rem; margin: 0 0 .5rem; }
-.busy-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(12rem, 1fr); gap: .75rem; overflow-x: auto; padding-bottom: .25rem; }
+.busy-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .75rem; }
+@media (max-width: 640px) { .busy-row { grid-template-columns: 1fr 1fr; } .busy-card:nth-child(n+5) { display: none; } }
+.busy-card > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chipb .n { margin-left: .3rem; opacity: .6; font-variant-numeric: tabular-nums; }
+.live-line > span { white-space: nowrap; }
 .busy-card { display: flex; flex-direction: column; gap: .25rem; text-decoration: none; color: inherit; min-width: 0; }
 .busy-head { display: flex; gap: .5rem; align-items: center; min-width: 0; }
 .busy-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
