@@ -16,6 +16,7 @@ import {HourlyBudget} from './budget.mjs';
 import {journalFor,marketFacts,watchFor,marketRecord} from './journal.mjs';
 import {reserve,settle,release,allowance} from './aispend.mjs';
 import {worldRoute,marketByTicker,access as worldAccess} from './world.mjs';
+import {solanaRoute} from './helius.mjs';
 import {config as tradingConfig,status as tradingStatus,turnOn as tradingOn,turnOff as tradingOff,practiceStatus} from './agent-trade.mjs';
 import {takesRoute} from './takes.mjs';
 import {roomsRoute} from './rooms.mjs';
@@ -212,6 +213,7 @@ const handler=async(req,res)=>{ try {
   return json(res,404,{error:'Not found'});
  }
  if(url.pathname.startsWith('/api/world/')&&await worldRoute(req,res,url,{json,getBody}))return;
+ if(url.pathname==='/api/solana/rpc'&&await solanaRoute(req,res,url,{json,getBody}))return;
  if(url.pathname.startsWith('/api/rooms')&&await roomsRoute(req,res,url,{json,getBody,store,market:marketByTicker}))return;
  if((url.pathname.startsWith('/api/takes')||url.pathname==='/api/leaderboard')&&await takesRoute(req,res,url,{json,getBody,store,market:marketByTicker}))return;
  if(req.method==='GET' && url.pathname==='/api/research/allowance') { const session=await walletSession(req); if(!session?.user?.id) return json(res,401,{error:'Sign in to see your free research.'}); return json(res,200,await allowance(session.user.id)); }
