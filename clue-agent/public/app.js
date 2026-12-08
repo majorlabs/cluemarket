@@ -459,6 +459,26 @@ function marketRow(m, e) {
     el("span", { class: "mk-prices" }, el("b", { class: "yes", text: `Yes ${cents(m.yes)}` }), el("b", { class: "no", text: `No ${cents(m.no)}` })));
 }
 
+// Loads the 3D table only when it scrolls into view, and stops it when the page changes.
+let tableJs = null, tableStop = null;
+function mountTable(sec, getMarket, stale) {
+  if (tableStop) { tableStop(); tableStop = null; }
+  const stage = sec.firstChild;
+  if (!window.WebGLRenderingContext) { sec.remove(); return; }
+  const io = new IntersectionObserver(async ([e]) => {
+    if (!e.isIntersecting) return;
+    io.disconnect();
+    try {
+      tableJs ||= new Promise((ok, no) => document.head.append(el("script", { src: "/table.js", onload: ok, onerror: no })));
+      await tableJs;
+      if (stale()) return;
+      tableStop = window.clueTable.mount(stage, getMarket);
+      const off = setInterval(() => { if (stale() || !stage.isConnected) { clearInterval(off); if (tableStop) { tableStop(); tableStop = null; } } }, 1000);
+    } catch { tableJs = null; sec.remove(); }
+  });
+  io.observe(sec);
+}
+
 let statsP = null;
 const worldStats = () => (statsP ||= api("/api/world/stats").catch((e) => { statsP = null; throw e; }));
 
@@ -1643,6 +1663,7 @@ async function callsView(stale) {
   const left = (m) => m.closeTime - (Date.now() / 1000 + st.skew);
   const liveLine = el("p", { class: "live-line muted small" });
   const busy = el("section", { class: "busy", hidden: true });
+  const table3d = el("section", { class: "table3d", "aria-label": "Game table" }, el("div", { class: "table3d-stage" }), el("p", { class: "muted small", text: "How a round plays: everyone calls Yes or No on a live market. Whoever is on the leading side lights up. Drag to spin the table." }));
 
   const drawStrip = () => {
     if (!st.addr) { strip.hidden = true; strip.replaceChildren(); return; }
@@ -1731,7 +1752,8 @@ async function callsView(stale) {
         el("button", { class: "btn", type: "button", text: "Open a room", onclick: () => startRoomDialog({ mode: "chat" }) })),
       el("p", { class: "hero-links" }, el("a", { href: "#/practice", text: "Practice" }), el("span", { "aria-hidden": "true", text: "·" }), el("a", { href: "#/leaders", text: "Leaderboard" })),
       liveLine),
-    busy, filters, list);
+    table3d, busy, filters, list);
+  mountTable(table3d, () => { const now = Date.now() / 1000; const m = st.markets.filter((x) => x.closeTime > now + 60 && x.yes > 0.1 && x.yes < 0.9)[0] || st.markets[0]; return m ? { ...m, title: m.updown || !m.eventTitle ? m.title : `${m.eventTitle}: ${m.title}` } : null; }, stale);
   worldStats().then((d) => { if (!stale() && d.total) liveLine.replaceChildren(el("span", { class: "live-dot", "aria-hidden": "true" }), el("span", { text: `${d.total.toLocaleString()} live markets ·` }), d.trades24h ? el("span", { text: `${d.trades24h.toLocaleString()} trades today ·` }) : null, el("a", { href: "#/markets", text: "See them all" })); }).catch(() => {});
   api("/api/world/busiest").then((d) => {
     if (stale() || !d.events.length) return;

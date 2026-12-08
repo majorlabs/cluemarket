@@ -10,6 +10,7 @@
     "build:card": "esbuild card-client.js --bundle --minify --format=iife --target=es2020 --outfile=public/card.js",
     "lint": "eslint .",
     "audit:prod": "npm audit --omit=dev --audit-level=high",
+    "build:table": "esbuild table-client.js --bundle --minify --format=iife --target=es2020 --outfile=public/table.js",
     "build:solana": "esbuild solana-client.js --bundle --minify --format=iife --target=es2020 --define:process.env.NODE_ENV=\\\"production\\\" --define:global=window --outfile=public/solana.js"
   },
   "dependencies": {
@@ -24,7 +25,8 @@
     "better-auth": "^1.7.17",
     "better-sqlite3": "^13.0.3",
     "esbuild": "^0.28.2",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "three": "^0.170.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

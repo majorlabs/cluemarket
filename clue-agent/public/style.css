@@ -1371,3 +1371,8 @@ html[data-theme="light"] .foot-big .mk-dark,html:not([data-theme="light"]) .foot
 .busy-pct { font-size: 1.25rem; font-weight: 700; }
 .busy-pct small { font-size: .8rem; font-weight: 500; }
 .mk-more { display: flex; justify-content: center; margin: 1rem 0; }
+.table3d { margin: 1.25rem 0; }
+.table3d-stage { height: 380px; border-radius: 20px; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #2a2117, #120e0a); }
+.table3d-stage canvas { display: block; width: 100%; height: 100%; }
+.table3d p { margin: .5rem 0 0; }
+@media (max-width: 640px) { .table3d-stage { height: 320px; } }
