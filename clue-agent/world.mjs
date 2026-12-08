@@ -192,9 +192,9 @@ export async function worldRoute(req, res, url, { json, getBody }, env = process
       await Promise.all(cats.map(async (c) => {
         let n = 0;
         for (let cur = 0, i = 0; cur != null && i < 25; i++) {
-          const d = await meta(`/api/v1/events?${new URLSearchParams({ limit: '200', status: 'active', category: c, cursor: String(cur) })}`, env, 300000).catch(() => ({}));
+          const d = await meta(`/api/v1/events?${new URLSearchParams({ limit: '200', status: 'active', withNestedMarkets: 'true', category: c, cursor: String(cur) })}`, env, 300000).catch(() => ({}));
           const ev = d.events || [];
-          n += ev.length; for (const e of ev) trades += num(e.trades24h) || 0;
+          for (const e of ev) { n += (e.markets || []).filter((m) => m.status === 'active').length; trades += num(e.trades24h) || 0; }
           cur = ev.length && Number.isInteger(d.cursor) && d.cursor > cur ? d.cursor : null;
         }
         if (n) counts[c] = n;
