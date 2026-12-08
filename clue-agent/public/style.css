@@ -1376,3 +1376,17 @@ html[data-theme="light"] .foot-big .mk-dark,html:not([data-theme="light"]) .foot
 .table3d-stage canvas { display: block; width: 100%; height: 100%; }
 .table3d p { margin: .5rem 0 0; }
 @media (max-width: 640px) { .table3d-stage { height: 320px; } }
+
+.uw-names{position:relative;display:inline-block;width:88px;height:20px;overflow:hidden;color:var(--brand);font-weight:700}
+.uw-names span{position:absolute;left:0;top:0;white-space:nowrap;opacity:0;transform:translateY(100%);animation:uw-name 12s var(--ease) infinite}
+.uw-names span:nth-child(2){animation-delay:2s}.uw-names span:nth-child(3){animation-delay:4s}.uw-names span:nth-child(4){animation-delay:6s}.uw-names span:nth-child(5){animation-delay:8s}.uw-names span:nth-child(6){animation-delay:10s}
+@keyframes uw-name{0%{opacity:0;transform:translateY(100%)}3%,14%{opacity:1;transform:none}17%,100%{opacity:0;transform:translateY(-100%)}}
+.use-with{padding-right:14px}
+@media (prefers-reduced-motion:reduce){.uw-names span{animation:none}.uw-names span:first-child{opacity:1;transform:none}}
+@media(max-width:380px){.use-with>span:first-child{display:inline}.uw-names{display:none}}
+/* Busiest today: whole rows only, no single card left on its own line. */
+.busy-row{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media(max-width:1100px){.busy-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.busy-row{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){.use-with>span:first-child{display:none}.use-with{padding:5px 10px}.uw-names{width:76px;font-size:12.5px}}
+@media(max-width:380px){.uw-names{display:inline-block;width:70px}}
