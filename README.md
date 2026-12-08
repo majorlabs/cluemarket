@@ -65,7 +65,7 @@ Anyone can say "I called it" after the fact. In a Clue room you say it first, an
 | **Leaderboard** | Wallets ranked by how often their sealed takes came true. Follow the ones you trust, or back all of their open takes with one approval. |
 | **Research and Journal** | Ask any question and get a short answer with linked sources. Save your own call and see how it compares with the market until it resolves. |
 | **Share cards** | Turn a position or a take into a 16:9 card that opens the same market, with a ready-to-post line for X. |
-| **AI agents** | Claude, ChatGPT, Codex, Cursor and Claude Code can search markets, read takes, research, draft a take, make a card and prepare a buy that you approve in your own wallet. |
+| **AI agents** | Claude, ChatGPT, Grok, Antigravity, Codex, Cursor and Claude Code can search markets, read takes, research, draft a take, make a card and prepare a buy that you approve in your own wallet. |
 
 ## What is new in this hackathon
 
@@ -152,6 +152,8 @@ Clue is an MCP server at `https://www.oncluemarket.xyz/api/mcp`.
 
 0. **Get your wallet.** Sign in at https://www.oncluemarket.xyz with email or Google (Clue makes a wallet for you) or with Phantom or Solflare. The agent never connects to your wallet: anything that needs it comes back as a link you approve yourself.
 1. **Connect.** In Claude or ChatGPT, open Settings, then Connectors, and add a custom connector with that address. In Claude Code: `claude mcp add --transport http clue https://www.oncluemarket.xyz/api/mcp`.
+   **Grok:** in the xAI API, add Clue as a remote MCP tool: `{"type": "mcp", "server_url": "https://www.oncluemarket.xyz/api/mcp", "server_label": "clue", "authorization": "<your Clue key>"}`.
+   **Antigravity:** in the Agent panel open MCP Servers, Manage, View raw config, and add `{"mcpServers": {"clue": {"serverUrl": "https://www.oncluemarket.xyz/api/mcp", "headers": {"Authorization": "Bearer <your Clue key>"}}}}`. Make the key on the Agents page.
 2. **Sign in and approve.** A Clue page opens. Sign in and tap **Approve**. This is the standard connector sign-in (OAuth 2.1 with PKCE and dynamic client registration), so there is no key to copy. Each connected agent shows on the **Agents** page, where you can disconnect it.
 3. **Ask.** "What can I call in the next hour?", "Challenge my friend on the BTC market", "Research whether Apple ends the year as the largest company and draft my take", "What have the top forecasters said about the Fed?", "Back that take with $5", "Make a card for my take".
 
