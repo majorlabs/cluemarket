@@ -1,0 +1,47 @@
+{
+  "name": "clue-markets",
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "preview": "NODE_USE_ENV_PROXY=1 node server.mjs",
+    "build:privy": "esbuild privy-client.jsx --bundle --minify --format=iife --target=es2020 --define:process.env.NODE_ENV=\\\"production\\\" --define:global=window --loader:.js=jsx --outfile=public/privy.js",
+    "test": "node --test tests/*.mjs",
+    "build:card": "esbuild card-client.js --bundle --minify --format=iife --target=es2020 --outfile=public/card.js",
+    "lint": "eslint .",
+    "audit:prod": "npm audit --omit=dev --audit-level=high",
+    "build:table": "esbuild table-client.js --bundle --minify --format=iife --target=es2020 --outfile=public/table.js",
+    "build:solana": "esbuild solana-client.js --bundle --minify --format=iife --target=es2020 --define:process.env.NODE_ENV=\\\"production\\\" --define:global=window --outfile=public/solana.js"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.1.1",
+    "@near-js/crypto": "^2.5.1",
+    "@solana-program/memo": "^0.16.0",
+    "@solana-program/system": "^0.16.0",
+    "@solana-program/token": "^0.18.0",
+    "@solana/kit": "^8.6.0",
+    "@solana/web3.js": "^1.98.4",
+    "@vercel/functions": "^2.2.13",
+    "better-auth": "^1.7.17",
+    "better-sqlite3": "^13.0.3",
+    "esbuild": "^0.28.2",
+    "pg": "^8.23.1",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@privy-io/react-auth": "^3.52.2",
+    "@stripe/stripe-js": "^10.5.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-security": "^4.2.1",
+    "globals": "^17.14.0",
+    "qrcode-generator": "^2.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "viem": "^2.57.16"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "private": true
+}
