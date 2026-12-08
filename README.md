@@ -52,6 +52,8 @@ Anyone can say "I called it" after the fact. In a Clue room you say it first, an
 
 | | |
 | --- | --- |
+| **Game table** | A 3D table on the home page. A live market sits in the middle with its chance updating as the price moves. You, Player A, Player B, Careful AI and Bold AI sit around it. Each round their Yes and No chips slide in, and whoever is on the leading side lights up. Drag to spin it. |
+| **Live counts** | The home page shows how many World markets are open and how many trades happened today, plus a Busiest today row. Category chips on Markets show real counts, and Show more loads every open market. |
 | **Calls** | The home page. Markets ending soon with live countdowns, one tap to call a side, your streak and hit rate, and a daily leaderboard. |
 | **Rooms** | A link you send to friends. A **duel** is one market and two people ("I say Up, you?"). A **game night** is every market of one match with a scoreboard. An **open room** is a chat around a topic. Anyone joins with just a name: calls are free, no wallet. Tap **Add AI players** and two AIs, Careful AI and Bold AI, join the room: each calls every open market, says why in the chat and sits on the scoreboard, so you see whether they beat your friends. Tag one with `@careful`, `@bold` or `@ai` and it answers you in the chat. Paste an X post link to bring the argument into the room. |
 | **Markets** | Live World prediction markets by category, with search, prices as chances, a price chart (1 day to 3 months) and the live buy and sell prices with how many shares are on offer. |
@@ -70,6 +72,8 @@ Anyone can say "I called it" after the fact. In a Clue room you say it first, an
 Entered in the Solana Perps and Prediction Markets hackathon. The Solana product below was built during the hackathon period, Dec 1 to Dec 8, 2026.
 
 - **Rooms.** One link for a duel ("I say Up, you?"), a game night (every market of one match) or an open chat. Anyone joins with a name and calls free. **AI players** (Careful AI and Bold AI) can join a room, call each open market, explain their call in the chat and answer when tagged (`@careful`, `@bold`, `@ai`). They use the same NEAR AI model and key as research, or a free key if you set `ROOM_AI_KEY` (Groq by default; `ROOM_AI_BASE` and `ROOM_AI_MODEL` pick another OpenAI-compatible service). See `room-ai.mjs`. People with a wallet can put real money on a market from inside the room: the trade is made on World from their own wallet, and the room counts it only after the server reads the transaction off Solana and checks the wallet, the side, the market and the time. A scoreboard shows right and wrong calls and, for real trades, money in and profit or loss. Paste the link of one X post to bring it into the room. See `clue-agent/rooms.mjs`.
+- **3D game table.** A round table drawn with Three.js on the home page: a live market and its chance in the middle, five seats (You, Player A, Player B, Careful AI, Bold AI), Yes and No chips that slide in each round, and a glow for the leading side. It loads only when scrolled into view and pauses off screen. See `clue-agent/table-client.js`.
+- **Every World market.** Markets pages through all open World markets, chips show real counts, and the home page has a live count line and a Busiest today row. See `/api/world/stats` and `/api/world/busiest` in `clue-agent/world.mjs`.
 - **Calls.** A front page of fast-ending markets with one-tap sealed calls, streaks and a daily leaderboard. See `callsView` in `clue-agent/public/app.js`, `endingSoon` in `clue-agent/world.mjs` and `rank` in `clue-agent/takes.mjs`.
 - **Practice mode.** Pretend $1,000 at real prices, no wallet, saved in the browser. See `clue-agent/practice.mjs`.
 - **Send, CASH and History.** Move USDC, SOL or CASH from your own wallet to any Solana address; winnings arrive as CASH; History lists buys, sells and payouts. See `clue-agent/send.mjs`.
@@ -256,7 +260,7 @@ The app's own README, with a file-by-file table, is in [clue-agent/README.md](cl
 
 ## Built with
 
-Node.js, a plain JavaScript front end, `@solana/web3.js` with the Solana memo, system and token programs, `@privy-io/react-auth` (loaded only when someone signs in), `better-auth` with SQLite or Postgres, `@napi-rs/canvas` for cards, `esbuild`, React 19 (the Privy window only), and Geist and Geist Mono fonts (SIL Open Font License). Market data and images: World's APIs.
+Node.js, a plain JavaScript front end, `@solana/web3.js` with the Solana memo, system and token programs, `@privy-io/react-auth` (loaded only when someone signs in), `better-auth` with SQLite or Postgres, `@napi-rs/canvas` for cards, `esbuild`, Three.js (the game table), React 19 (the Privy window only), and Geist and Geist Mono fonts (SIL Open Font License). Market data and images: World's APIs.
 
 ## Contributing
 
