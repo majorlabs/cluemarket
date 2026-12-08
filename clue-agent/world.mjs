@@ -26,10 +26,15 @@ const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; 
 const px = (v) => { const n = num(v); return n !== null && n > 0 && n < 1 ? n : null; };
 
 /** One market in the shape the page uses. Prices are dollars (0 to 1) to buy each side. */
+/** World titles use " - " as a separator. Clue shows words or a dot instead: "BTC Up or Down - 5 Minutes" reads "BTC Up or Down in 5 Minutes". */
+export function cleanTitle(t) {
+  return String(t || '').replace(/\s+[-\u2013\u2014]\s+(?=\d+\s*(minute|min|hour|day|week)s?\b)/gi, ' in ').replace(/\s+[-\u2013\u2014]\s+/g, ' · ');
+}
+
 export function normalizeMarket(m, event) {
   const acct = Object.values(m.accounts || {}).find((a) => a && a.yesMint) || {};
   return {
-    ticker: m.ticker, eventTicker: m.eventTicker, title: m.title || '', eventTitle: (event && event.title) || '', status: m.status,
+    ticker: m.ticker, eventTicker: m.eventTicker, title: cleanTitle(m.title), eventTitle: cleanTitle(event && event.title), status: m.status,
     yes: px(m.yesAsk), no: px(m.noAsk), yesMint: acct.yesMint || null, noMint: acct.noMint || null,
     closeTime: num(m.closeTime), result: String(m.result || '').toLowerCase(), volume: num(m.volume) || 0, rules: m.rulesPrimary && m.rulesPrimary.template ? fillRules(m.rulesPrimary) : '',
   };
@@ -73,7 +78,7 @@ export function normalizeHistory(d) {
 const RANGES = { '1h': [3600, 60], '1d': [86400, 300], '1w': [7 * 86400, 3600], '1m': [30 * 86400, 3600], '3m': [90 * 86400, 3600] };
 
 export function normalizeEvent(e) {
-  return { ticker: e.ticker, title: e.title, subtitle: e.subtitle || '', image: e.imageUrl || null, category: e.category || '', volume: num(e.volume) || 0, markets: (e.markets || []).map((m) => normalizeMarket(m, e)).filter((m) => m.status === 'active' && m.yes && m.no && m.yesMint) };
+  return { ticker: e.ticker, title: cleanTitle(e.title), subtitle: cleanTitle(e.subtitle), image: e.imageUrl || null, category: e.category || '', volume: num(e.volume) || 0, markets: (e.markets || []).map((m) => normalizeMarket(m, e)).filter((m) => m.status === 'active' && m.yes && m.no && m.yesMint) };
 }
 
 /**

@@ -28,3 +28,10 @@ test('forwards allowed methods to Helius and refuses others', async () => {
   const batch = await run([{ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [] }]);
   assert.equal(batch.out.status, 400);
 });
+
+test('World titles lose their dashes', async () => {
+  const { cleanTitle } = await import('../world.mjs');
+  assert.equal(cleanTitle('BTC Up or Down - 5 Minutes'), 'BTC Up or Down in 5 Minutes');
+  assert.equal(cleanTitle('Fed - December decision'), 'Fed · December decision');
+  assert.equal(cleanTitle('Aston Villa vs Paris Saint-Germain'), 'Aston Villa vs Paris Saint-Germain');
+});
