@@ -1759,7 +1759,7 @@ async function callsView(stale) {
   worldStats().then((d) => { if (!stale() && d.total) liveLine.replaceChildren(el("span", { class: "live-dot", "aria-hidden": "true" }), el("span", { text: `${d.total.toLocaleString()} live markets ·` }), d.trades24h ? el("span", { text: `${d.trades24h.toLocaleString()} trades today ·` }) : null, el("a", { href: "#/markets", text: "See them all" })); }).catch(() => {});
   api("/api/world/busiest").then((d) => {
     if (stale() || !d.events.length) return;
-    busy.replaceChildren(el("h2", { text: "Busiest today" }), el("div", { class: "busy-row" }, ...d.events.map((e) => { const m = e.markets.reduce((a, b) => (b.yes > a.yes ? b : a)); return el("a", { class: "card busy-card", href: `#/m/${encodeURIComponent(m.ticker)}` },
+    busy.replaceChildren(el("div", { class: "feed-head" }, el("h2", { text: "Busiest today" }), el("a", { class: "small", href: "#/markets", text: "See all →" })), el("div", { class: "busy-row" }, ...d.events.slice(0, 3).map((e) => { const m = e.markets.reduce((a, b) => (b.yes > a.yes ? b : a)); return el("a", { class: "card busy-card", href: `#/m/${encodeURIComponent(m.ticker)}` },
       el("div", { class: "busy-head" }, e.image ? el("img", { src: e.image, alt: "", width: 28, height: 28, loading: "lazy", onerror: (ev) => ev.currentTarget.remove() }) : null, el("b", { text: e.title })),
       el("span", { class: "muted small", text: e.markets.length > 1 ? `Leading: ${m.title}` : m.title || "Chance of Yes" }), el("span", { class: "busy-pct" }, pct(m.yes), el("small", { class: "muted", text: " chance" }))); })));
     busy.hidden = false;
