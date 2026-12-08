@@ -1369,4 +1369,5 @@ html[data-theme="light"] .foot-big .mk-dark,html:not([data-theme="light"]) .foot
 .busy-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .busy-head img { border-radius: 6px; flex: none; }
 .busy-pct { font-size: 1.25rem; font-weight: 700; }
+.busy-pct small { font-size: .8rem; font-weight: 500; }
 .mk-more { display: flex; justify-content: center; margin: 1rem 0; }
