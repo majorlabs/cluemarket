@@ -1,3 +1,4 @@
+import { rpcUrl } from './helius.mjs';
 // Rooms: a link you send to friends. A room holds one or more markets, the people who joined, their calls and a chat.
 // A duel is a room with one market and two people. A game night is a room with every market of one match. An open room is a chat
 // around a topic or an X post. Anyone can call free with just a name, from anywhere. People with a wallet can also put real money on a
@@ -58,7 +59,7 @@ export function readTrade(t, wallet, mint) {
   return { shares, usd: spent > 0 ? Math.round(spent * 100) / 100 : null, blockTime: t.blockTime || null };
 }
 export const walletMessage = (roomId, key) => `clue:room-wallet:1:${roomId}:${key}`;
-async function fetchTx(signature, { rpc = process.env.CLUE_SOLANA_RPC || 'https://solana-rpc.publicnode.com', fetchImpl = fetch, tries = 6, wait = 1500 } = {}) {
+async function fetchTx(signature, { rpc = rpcUrl(), fetchImpl = fetch, tries = 6, wait = 1500 } = {}) {
   if (!/^[1-9A-HJ-NP-Za-km-z]{60,100}$/.test(String(signature || ''))) throw Object.assign(new Error('That is not a transaction signature.'), { status: 400 });
   for (let i = 0; i < tries; i++) {
     const r = await fetchImpl(rpc, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getTransaction', params: [signature, { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }] }), signal: AbortSignal.timeout(12000) });

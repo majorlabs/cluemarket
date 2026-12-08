@@ -260,7 +260,7 @@ The app's own README, with a file-by-file table, is in [clue-agent/README.md](cl
 
 ## Built with
 
-Node.js, a plain JavaScript front end, `@solana/web3.js` with the Solana memo, system and token programs, `@privy-io/react-auth` (loaded only when someone signs in), `better-auth` with SQLite or Postgres, `@napi-rs/canvas` for cards, `esbuild`, Three.js (the game table), React 19 (the Privy window only), and Geist and Geist Mono fonts (SIL Open Font License). Market data and images: World's APIs.
+Helius for Solana RPC (every read, seal check and sent transaction goes through `/api/solana/rpc` to Helius, with the key kept on the server; see `clue-agent/helius.mjs`), Node.js, a plain JavaScript front end, `@solana/web3.js` with the Solana memo, system and token programs, `@privy-io/react-auth` (loaded only when someone signs in), `better-auth` with SQLite or Postgres, `@napi-rs/canvas` for cards, `esbuild`, Three.js (the game table), React 19 (the Privy window only), and Geist and Geist Mono fonts (SIL Open Font License). Market data and images: World's APIs.
 
 ## Contributing
 

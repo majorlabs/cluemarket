@@ -5,8 +5,8 @@ import * as practice from './practice.mjs';
 import { checkSend, transferCheckedData, maxSend, SOL_RESERVE } from './send.mjs';
 import { MEMO_PROGRAM, sealMemo, takeRecord, edge, payoutIfRight, MIN_ORDER_USD } from './solana-take.mjs';
 
-// The free Solana RPC refuses browser traffic with a 403, so the default is a public one that accepts it. Swap in your own with configure({ rpc }).
-const state = { rpc: 'https://solana-rpc.publicnode.com' };
+// Solana RPC goes through Clue's own server, which forwards it to Helius with the key kept on the server. Swap in another with configure({ rpc }).
+const state = { rpc: typeof location !== 'undefined' && /^https?:$/.test(location.protocol) ? `${location.origin}/api/solana/rpc` : 'https://solana-rpc.publicnode.com' };
 // The person's wallet: the Solana wallet Privy made for them (or the Phantom/Solflare they connected through Privy), else Solflare in the browser.
 const provider = () => window.cluePrivySolana || window.solflare || (window.solana && window.solana.isSolflare ? window.solana : null);
 const conn = () => new Connection(state.rpc, 'confirmed');

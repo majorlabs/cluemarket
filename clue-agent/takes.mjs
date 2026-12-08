@@ -1,3 +1,4 @@
+import { rpcUrl } from './helius.mjs';
 // Saved takes, threads and the leaderboard. A take is only saved after the server has read the seal off Solana itself:
 // a memo with the take's hash, signed by the wallet that wrote the take. A comment is only saved with a signature from
 // the commenter's wallet. So every name on a take or a comment is a wallet that proved it.
@@ -30,7 +31,7 @@ export const cleanComment = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().s
 export const takeId = (hash) => String(hash).slice(0, 16);
 
 /** Reads the seal transaction from Solana and checks it is this take's memo, signed by its owner and not failed. */
-export async function verifySeal(rec, signature, { rpc = process.env.CLUE_SOLANA_RPC || 'https://solana-rpc.publicnode.com', fetchImpl = fetch, tries = 6, wait = 1500 } = {}) {
+export async function verifySeal(rec, signature, { rpc = rpcUrl(), fetchImpl = fetch, tries = 6, wait = 1500 } = {}) {
   if (!/^[1-9A-HJ-NP-Za-km-z]{60,100}$/.test(String(signature || ''))) throw new Error('That is not a transaction signature.');
   const want = await sealMemo(rec);
   for (let i = 0; i < tries; i++) {
