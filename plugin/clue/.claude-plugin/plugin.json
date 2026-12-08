@@ -1,0 +1,20 @@
+{
+  "name": "clue",
+  "version": "1.0.0",
+  "description": "Find markets to call, challenge friends, research prediction markets on Solana, see the leaderboard and prepare buys you approve in your own wallet, from your AI assistant.",
+  "homepage": "https://www.oncluemarket.xyz",
+  "repository": "https://github.com/majorlabs/cluemarket",
+  "license": "MIT",
+  "keywords": [
+    "prediction markets",
+    "solana",
+    "world",
+    "calls",
+    "duels",
+    "research"
+  ],
+  "author": {
+    "name": "Clue",
+    "url": "https://www.oncluemarket.xyz"
+  }
+}

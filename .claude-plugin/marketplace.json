@@ -1,0 +1,16 @@
+{
+  "name": "clue",
+  "owner": {
+    "name": "Clue"
+  },
+  "metadata": {
+    "description": "Clue: prediction markets on Solana for AI assistants."
+  },
+  "plugins": [
+    {
+      "name": "clue",
+      "source": "./plugin/clue",
+      "description": "Find markets to call, challenge friends, research prediction markets on Solana, see the leaderboard and prepare buys you approve in your own wallet, from your AI assistant."
+    }
+  ]
+}
