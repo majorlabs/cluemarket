@@ -2,6 +2,8 @@
 
 # Clue Markets
 
+**Watch the demo:** https://youtu.be/0f9_ftPpLwM · **Play:** https://www.oncluemarket.xyz
+
 **Clue is a prediction game you play with friends and AI.** Open a room, add a market that ends in minutes or hours, such as "Will Bitcoin be up in the next 5 minutes?", and everyone calls a side. Careful AI and Bold AI can join the room, explain their calls in the chat and answer when you tag them. When the market ends the scoreboard shows who read it right, and the next round is already open. Calls are free with just a name. Players with a wallet can put real money on World's markets from inside the room. Every call is sealed on Solana before the result and kept in a record nobody can edit.
 
 **How a round works**
